@@ -11,7 +11,7 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 ### Características principales
 
 | Funcionalidad | Descripción |
-|---------------|-------------|
+| ------------- | ----------- |
 | **Datos en vivo** | Conexión a la API REST de Plesk v2 para obtener dominios y estado del servidor |
 | **Fallback a mock** | Si la API no está disponible, usa datos de ejemplo para desarrollo/demo |
 | **Vista dual** | Dominios mostrados en tarjetas o en tabla |
@@ -57,7 +57,7 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 
 ### 2.3 Integración Plesk
 
-- [x] Variables de entorno: `PLESK_URL`, `PLESK_API_KEY`, `PLESK_INSECURE_SKIP_TLS`
+- [x] Variables de entorno: `PLESK_URL`, `PLESK_API_KEY`, `PLESK_INSECURE_SKIP_TLS`, `PLESK_USER`, `PLESK_PASSWORD` (opcionales, para XML API)
 - [x] Normalización de IPs en backend y frontend (objetos → strings)
 - [x] Fallback a datos mock cuando la API falla o no está configurada
 
@@ -73,10 +73,10 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 ### 3.1 Páginas y rutas
 
 | Ruta | Estado | Notas |
-|------|--------|-------|
+| ---- | ------ | ----- |
 | `/` (Panel) | ✅ Hecho | Dashboard principal |
-| `/dominios` | ❌ Pendiente | Enlace en sidebar, actualmente redirige a 404 |
-| `/ssl` | ❌ Pendiente | SSL/TLS — gestión de certificados |
+| `/dominios` | ✅ Hecho | Página dedicada con búsqueda, tarjetas y tabla |
+| `/ssl` | ✅ Hecho | SSL/TLS — gestión de certificados por dominio |
 | `/servidor` | ❌ Pendiente | Vista detallada del servidor |
 | `/configuracion` | ❌ Pendiente | Configuración del dashboard |
 | `/ayuda` | ❌ Pendiente | Ayuda / documentación |
@@ -84,16 +84,16 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 ### 3.2 Acciones no implementadas
 
 - [ ] **Añadir dominio**: Botón en sidebar — sin lógica
-- [ ] **Abrir sitio**: Menú contextual en `DomainCard` — sin acción
-- [ ] **Configurar**: Menú contextual en `DomainCard` — sin acción
-- [ ] **Renovar SSL**: Menú contextual en `DomainCard` — sin acción
+- [x] **Abrir sitio**: Abre `https://{dominio}` en nueva pestaña
+- [x] **Configurar**: Abre panel Plesk del dominio (requiere PLESK_URL)
+- [x] **Renovar SSL**: Abre gestión SSL en Plesk (requiere PLESK_URL)
 - [ ] **Buscar dominio**: Campo de búsqueda en Header — sin filtrado
 
 ### 3.3 Datos y métricas
 
-- [ ] **CPU / RAM / Disco reales**: Actualmente se muestran valores fijos (0 % / 0 GB). La API de Plesk puede no exponerlos directamente; revisar endpoints disponibles
-- [ ] **Hostname dinámico en sidebar**: Ahora hardcoded `srv-plesk-01.ejemplo.es` — usar datos de `/api/server`
-- [ ] **Uptime del servidor**: Campo `uptime` devuelve `N/A` — verificar si Plesk lo expone
+- [x] **CPU / RAM / Disco / Uptime reales**: Implementado vía XML API (`server.get_stat`). Requiere `PLESK_USER` y `PLESK_PASSWORD` en .env
+- [x] **Disco y ancho de banda por dominio**: Implementado vía XML API (`webspace.get` con disk_usage, stat). Requiere `PLESK_USER` y `PLESK_PASSWORD`
+- [x] **Hostname dinámico en sidebar**: Usa datos de `/api/server` (fallback a `srv-plesk-01.ejemplo.es` si no hay datos)
 
 ### 3.4 Mejoras sugeridas
 
@@ -132,7 +132,7 @@ npm run build
 
 ## 5. Estructura del proyecto
 
-```
+```text
 edf-dashboard/
 ├── server/
 │   ├── dev-server.js      # Servidor unificado (Vite + Express)
@@ -141,7 +141,9 @@ edf-dashboard/
 │   │   ├── domains.js     # /api/domains
 │   │   └── server.js      # /api/server
 │   └── services/
-│       └── plesk.js       # Cliente API Plesk
+│       ├── plesk.js       # Cliente API REST Plesk v2
+│       ├── pleskXml.js    # Cliente XML API (estadísticas: CPU, RAM, disco, uptime, webspace)
+│       └── sslCertificate.js
 ├── src/
 │   ├── api/
 │   │   ├── client.ts      # Cliente HTTP
@@ -167,13 +169,26 @@ edf-dashboard/
 ## 6. Historial de cambios relevantes
 
 | Fecha | Cambio |
-|-------|--------|
+| ----- | ------ |
 | — | Integración inicial con Plesk API |
 | — | Soporte certificados autofirmados (`PLESK_INSECURE_SKIP_TLS`) |
 | — | Normalización de IPs (objeto `{ipv4, netmask, interface, type}` → string) |
 | — | Servidor unificado Vite + Express en mismo puerto |
 | — | Endpoint `/api/plesk-test` para verificar conexión |
+| — | SSL real: conexión HTTPS a cada dominio para obtener certificado (la API Plesk no lo expone) |
+| — | Acciones menú: Abrir sitio, Configurar, Renovar SSL (usan PLESK_URL para panel) |
+| — | URLs Plesk Obsidian: /smb/web/overview/id/{id}/type/{domain|site}, /modules/sslit/index.php/index/certificate/id/{id} |
+| — | Configurar: subdominios type=domain; dominios principales type=site (edefrutos.me, multisitio) |
+| — | Estadísticas reales: XML API con PLESK_USER/PLESK_PASSWORD — server.get_stat (CPU, RAM, disco, uptime), webspace.get (disco, tráfico por dominio) |
+| — | Hostname dinámico en sidebar desde /api/server |
+| — | Corrección CPU: l1 de Plesk es ya % (0-100), no load average — se usa directamente |
 
 ---
 
-*Última actualización: Marzo 2025*
+### Rama feature/ssl — concluida
+
+**Resumen de la rama**: SSL real por dominio, estadísticas servidor/dominios vía XML API, hostname dinámico, corrección métrica CPU.
+
+### Última actualización
+
+Marzo 2025

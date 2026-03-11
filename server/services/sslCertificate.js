@@ -1,0 +1,97 @@
+import tls from 'tls';
+
+const SSL_CHECK_TIMEOUT = 8000;
+
+/**
+ * Obtiene la información del certificado SSL conectando por HTTPS al dominio.
+ * La API REST de Plesk no expone datos de certificados, así que usamos la conexión TLS real.
+ * @param {string} hostname - Nombre del dominio (ej: edefrutos.me)
+ * @returns {{ status: 'valid'|'expiring'|'expired'|'none', expiry: string }}
+ */
+export function getCertificateInfo(hostname) {
+  return new Promise((resolve) => {
+    if (!hostname || typeof hostname !== 'string') {
+      resolve({ status: 'none', expiry: '' });
+      return;
+    }
+    const host = hostname.trim().toLowerCase();
+    if (!host) {
+      resolve({ status: 'none', expiry: '' });
+      return;
+    }
+
+    const socket = tls.connect(
+      443,
+      host,
+      {
+        servername: host,
+        rejectUnauthorized: false,
+        timeout: SSL_CHECK_TIMEOUT,
+      },
+      () => {
+        try {
+          const cert = socket.getPeerCertificate(false);
+          socket.destroy();
+          if (cert && cert.valid_to) {
+            const expDate = new Date(cert.valid_to);
+            if (isNaN(expDate.getTime())) {
+              resolve({ status: 'none', expiry: '' });
+              return;
+            }
+            const daysLeft = (expDate - new Date()) / (1000 * 60 * 60 * 24);
+            const status =
+              daysLeft < 0 ? 'expired' : daysLeft <= 30 ? 'expiring' : 'valid';
+            // Siempre YYYY-MM-DD para que el frontend parsee correctamente
+            const expiryStr = expDate.toISOString().split('T')[0];
+            resolve({ status, expiry: expiryStr || '' });
+          } else {
+            resolve({ status: 'none', expiry: '' });
+          }
+        } catch {
+          resolve({ status: 'none', expiry: '' });
+        }
+      }
+    );
+
+    socket.on('error', () => {
+      try {
+        socket.destroy();
+      } catch {}
+      resolve({ status: 'none', expiry: '' });
+    });
+
+    socket.setTimeout(SSL_CHECK_TIMEOUT, () => {
+      try {
+        socket.destroy();
+      } catch {}
+      resolve({ status: 'none', expiry: '' });
+    });
+  });
+}
+
+/**
+ * Obtiene la info SSL de varios dominios en paralelo (con límite de concurrencia).
+ * @param {string[]} hostnames - Lista de dominios
+ * @param {number} concurrency - Máximo de conexiones simultáneas (default 5)
+ * @returns {Promise<Map<string, { status: string, expiry: string }>>}
+ */
+export async function getCertificatesForDomains(hostnames, concurrency = 5) {
+  const results = new Map();
+  const queue = [...hostnames];
+
+  async function worker() {
+    while (queue.length > 0) {
+      const host = queue.shift();
+      if (!host) continue;
+      const info = await getCertificateInfo(host);
+      results.set(host, info);
+    }
+  }
+
+  const workers = Array(Math.min(concurrency, hostnames.length))
+    .fill(null)
+    .map(() => worker());
+  await Promise.all(workers);
+
+  return results;
+}

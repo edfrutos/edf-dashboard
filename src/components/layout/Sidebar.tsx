@@ -1,17 +1,17 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import { cn } from '@/lib/utils';
-import { 
-  LayoutDashboard, 
-  Globe, 
-  Shield, 
-  Server, 
-  Settings, 
+import {
+  LayoutDashboard,
+  Globe,
+  Shield,
+  Server,
+  Settings,
   HelpCircle,
   Terminal,
-  Bell,
-  Plus
+  Plus,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useServerStats } from '@/api/queries';
 
 const navigation = [
   { name: 'Dashboard', href: '/', icon: LayoutDashboard },
@@ -27,6 +27,8 @@ const secondaryNav = [
 
 export function Sidebar() {
   const location = useLocation();
+  const { data: serverStats } = useServerStats();
+  const hostname = serverStats?.hostname || 'srv-plesk-01.ejemplo.es';
 
   return (
     <aside className="fixed left-0 top-0 z-40 h-screen w-64 bg-sidebar border-r border-sidebar-border">
@@ -101,8 +103,8 @@ export function Sidebar() {
               <span className="text-xs text-muted-foreground">Estado del servidor</span>
               <span className="status-dot status-dot-active animate-pulse-glow" />
             </div>
-            <p className="font-mono text-xs text-sidebar-foreground truncate">
-              srv-plesk-01.ejemplo.es
+            <p className="font-mono text-xs text-sidebar-foreground truncate" title={hostname}>
+              {hostname}
             </p>
           </div>
         </div>

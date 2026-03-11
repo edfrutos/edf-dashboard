@@ -1,31 +1,31 @@
 import { Router } from 'express';
 import { getServerInfo } from '../services/plesk.js';
+import { getServerStatistics } from '../services/pleskXml.js';
 
 export const serverRouter = Router();
 
-function mapPleskServerToDashboard(pleskData) {
+const DEFAULT_STATS = {
+  cpuUsage: 0,
+  ramUsage: 0,
+  ramTotal: 16,
+  diskUsage: 0,
+  diskTotal: 100,
+  uptime: 'N/D',
+};
+
+function mapPleskServerToDashboard(pleskData, xmlStats = null) {
   const server = pleskData?.objects?.[0] ?? (Array.isArray(pleskData) ? pleskData[0] : pleskData);
   if (!server) {
-    return {
-      cpuUsage: 0,
-      ramUsage: 0,
-      ramTotal: 16,
-      diskUsage: 0,
-      diskTotal: 100,
-      uptime: 'N/A',
-      hostname: 'Unknown',
-      os: 'Unknown',
-      pleskVersion: 'Unknown',
-    };
+    return { ...DEFAULT_STATS, hostname: 'Unknown', os: 'Unknown', pleskVersion: 'Unknown' };
   }
 
   return {
-    cpuUsage: 0,
-    ramUsage: 0,
-    ramTotal: 16,
-    diskUsage: 0,
-    diskTotal: 100,
-    uptime: 'N/A',
+    cpuUsage: xmlStats?.cpuUsage ?? DEFAULT_STATS.cpuUsage,
+    ramUsage: xmlStats?.ramUsage ?? DEFAULT_STATS.ramUsage,
+    ramTotal: xmlStats?.ramTotal ?? DEFAULT_STATS.ramTotal,
+    diskUsage: xmlStats?.diskUsage ?? DEFAULT_STATS.diskUsage,
+    diskTotal: xmlStats?.diskTotal ?? DEFAULT_STATS.diskTotal,
+    uptime: xmlStats?.uptime || DEFAULT_STATS.uptime,
     hostname: server.hostname || server.name || 'Unknown',
     os: server.platform || server.os_version || 'Unix',
     pleskVersion: server.panel_version || 'Unknown',
@@ -34,8 +34,11 @@ function mapPleskServerToDashboard(pleskData) {
 
 serverRouter.get('/', async (req, res) => {
   try {
-    const pleskData = await getServerInfo();
-    const stats = mapPleskServerToDashboard(pleskData);
+    const [pleskData, xmlStats] = await Promise.all([
+      getServerInfo(),
+      getServerStatistics(),
+    ]);
+    const stats = mapPleskServerToDashboard(pleskData, xmlStats);
     res.json(stats);
   } catch (error) {
     console.error('[server] Error:', error.message);

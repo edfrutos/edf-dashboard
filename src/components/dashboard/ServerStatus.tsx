@@ -21,7 +21,7 @@ function UsageBar({
   unit: string;
   icon: React.ElementType;
 }) {
-  const percentage = (value / max) * 100;
+  const percentage = max > 0 ? (value / max) * 100 : 0;
   const isWarning = percentage > 70;
   const isCritical = percentage > 90;
 
