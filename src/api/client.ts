@@ -11,6 +11,7 @@ async function fetchApi<T>(path: string): Promise<T> {
 
 export interface AppConfig {
   pleskPanelBase: string | null;
+  sshHost: string | null;
 }
 
 export const api = {

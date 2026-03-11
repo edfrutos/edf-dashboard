@@ -1,3 +1,4 @@
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Bell, Search, RefreshCw, User } from 'lucide-react';
@@ -9,19 +10,42 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useState, useEffect } from 'react';
 
 export function Header() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const qFromUrl = searchParams.get('q') ?? '';
+  const [searchValue, setSearchValue] = useState(qFromUrl);
+
+  useEffect(() => {
+    setSearchValue(qFromUrl);
+  }, [qFromUrl]);
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = searchValue.trim();
+    if (q) {
+      navigate(`/dominios?q=${encodeURIComponent(q)}`);
+    } else {
+      navigate('/dominios');
+    }
+  };
+
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-background/95 backdrop-blur px-6">
       {/* Search */}
-      <div className="relative w-80">
+      <form onSubmit={handleSearch} className="relative w-80">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
           type="search"
           placeholder="Buscar dominios..."
           className="pl-10 bg-secondary border-border"
+          value={searchValue}
+          onChange={(e) => setSearchValue(e.target.value)}
         />
-      </div>
+      </form>
 
       {/* Actions */}
       <div className="flex items-center gap-2">

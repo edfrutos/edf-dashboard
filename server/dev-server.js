@@ -32,7 +32,16 @@ app.get('/api/health', (_, res) => {
 app.get('/api/config', (_, res) => {
   const pleskUrl = process.env.PLESK_URL?.replace(/\/$/, '') || '';
   const pleskPanelBase = pleskUrl ? pleskUrl.replace(/\/api\/v2.*$/, '') : null;
-  res.json({ pleskPanelBase });
+  let sshHost = null;
+  if (pleskUrl) {
+    try {
+      const u = new URL(pleskUrl.startsWith('http') ? pleskUrl : `https://${pleskUrl}`);
+      sshHost = u.hostname;
+    } catch {
+      sshHost = pleskUrl.replace(/^https?:\/\//, '').split(':')[0].split('/')[0];
+    }
+  }
+  res.json({ pleskPanelBase, sshHost });
 });
 
 app.get('/api/plesk-test', async (_, res) => {
