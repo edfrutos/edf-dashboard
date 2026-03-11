@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { DomainCard } from '@/components/dashboard/DomainCard';
 import { DomainsTable } from '@/components/dashboard/DomainsTable';
@@ -6,12 +7,28 @@ import { useDomains, useForceMockData } from '@/api/queries';
 import { LayoutGrid, List, Loader2, Search } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 
 export default function Dominios() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const qFromUrl = searchParams.get('q') ?? '';
+  const [search, setSearch] = useState(qFromUrl);
+
   const forceMock = useForceMockData();
   const { data: domains, isLoading: domainsLoading, isError: domainsError, error: domainsErrorObj } = useDomains();
-  const [search, setSearch] = useState('');
+
+  useEffect(() => {
+    setSearch(qFromUrl);
+  }, [qFromUrl]);
+
+  const handleSearchChange = (value: string) => {
+    setSearch(value);
+    if (value.trim()) {
+      setSearchParams({ q: value.trim() }, { replace: true });
+    } else {
+      setSearchParams({}, { replace: true });
+    }
+  };
 
   const rawDomains = useMemo(
     () =>
@@ -74,7 +91,7 @@ export default function Dominios() {
               type="search"
               placeholder="Buscar dominio..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => handleSearchChange(e.target.value)}
               className="pl-9 bg-secondary/50"
             />
           </div>

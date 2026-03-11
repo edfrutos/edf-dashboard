@@ -77,17 +77,17 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 | `/` (Panel) | ✅ Hecho | Dashboard principal |
 | `/dominios` | ✅ Hecho | Página dedicada con búsqueda, tarjetas y tabla |
 | `/ssl` | ✅ Hecho | SSL/TLS — gestión de certificados por dominio |
-| `/servidor` | ❌ Pendiente | Vista detallada del servidor |
-| `/configuracion` | ❌ Pendiente | Configuración del dashboard |
-| `/ayuda` | ❌ Pendiente | Ayuda / documentación |
+| `/servidor` | ✅ Hecho | Vista detallada del servidor (estado, CPU, RAM, disco) |
+| `/configuracion` | ✅ Hecho | Sugerencias de configuración a nivel servidor |
+| `/ayuda` | ✅ Hecho | Enlaces a docs.plesk.com y recursos |
 
 ### 3.2 Acciones no implementadas
 
-- [ ] **Añadir dominio**: Botón en sidebar — sin lógica
+- [x] **Añadir dominio**: Abre /admin/domain/list en Plesk (requiere PLESK_URL)
 - [x] **Abrir sitio**: Abre `https://{dominio}` en nueva pestaña
 - [x] **Configurar**: Abre panel Plesk del dominio (requiere PLESK_URL)
 - [x] **Renovar SSL**: Abre gestión SSL en Plesk (requiere PLESK_URL)
-- [ ] **Buscar dominio**: Campo de búsqueda en Header — sin filtrado
+- [x] **Buscar dominio**: Header busca y navega a /dominios?q=; Dominios sincroniza con URL
 
 ### 3.3 Datos y métricas
 
@@ -156,6 +156,11 @@ edf-dashboard/
 │   │   └── mockData.ts    # Datos de ejemplo
 │   ├── pages/
 │   │   ├── Index.tsx      # Dashboard
+│   │   ├── Dominios.tsx   # /dominios
+│   │   ├── SSL.tsx        # /ssl
+│   │   ├── Servidor.tsx   # /servidor
+│   │   ├── Configuracion.tsx  # /configuracion
+│   │   ├── Ayuda.tsx      # /ayuda
 │   │   └── NotFound.tsx
 │   └── types/
 │       └── domain.ts      # Domain, ServerStats
@@ -182,12 +187,24 @@ edf-dashboard/
 | — | Estadísticas reales: XML API con PLESK_USER/PLESK_PASSWORD — server.get_stat (CPU, RAM, disco, uptime), webspace.get (disco, tráfico por dominio) |
 | — | Hostname dinámico en sidebar desde /api/server |
 | — | Corrección CPU: l1 de Plesk es ya % (0-100), no load average — se usa directamente |
+| — | Página /servidor: vista detallada del estado del servidor |
+| — | Búsqueda Header: navega a /dominios?q=; Dominios sincroniza búsqueda con URL |
+| — | Terminal SSH: botón shell abre diálogo con comando `ssh root@host` y copiar (host desde PLESK_URL) |
+| — | Configuración: sugerencias servidor (seguridad, backups, correo, DNS, API, etc.) |
+| — | Ayuda: enlaces a docs.plesk.com, centro de ayuda, API REST |
+| — | Terminal SSH: enlace a terminal web Plesk (/modules/ssh-terminal/) |
+| — | Configuración: enlaces directos a Plesk (admin/domain/list, firewall, Fail2Ban, ModSecurity, etc.) |
+| — | Añadir dominio: botón abre /admin/domain/list en Plesk |
 
 ---
 
 ### Rama feature/ssl — concluida
 
 **Resumen de la rama**: SSL real por dominio, estadísticas servidor/dominios vía XML API, hostname dinámico, corrección métrica CPU.
+
+### Rama feature/terminal-config-ayuda — concluida
+
+**Resumen de la rama**: Terminal SSH (web + comando), páginas Configuración y Ayuda, enlaces Plesk, botón Añadir dominio.
 
 ### Última actualización
 

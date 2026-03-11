@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import {
@@ -9,9 +10,20 @@ import {
   HelpCircle,
   Terminal,
   Plus,
+  Copy,
+  Check,
+  ExternalLink,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useServerStats } from '@/api/queries';
+import { useServerStats, useConfig } from '@/api/queries';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 
 const navigation = [
   { name: 'Dashboard', href: '/', icon: LayoutDashboard },
@@ -28,28 +40,87 @@ const secondaryNav = [
 export function Sidebar() {
   const location = useLocation();
   const { data: serverStats } = useServerStats();
+  const { data: config } = useConfig();
   const hostname = serverStats?.hostname || 'srv-plesk-01.ejemplo.es';
+  const pleskPanelBase = config?.pleskPanelBase ?? null;
+  const sshHost = config?.sshHost || hostname.split('.')[0] || hostname;
+  const sshCommand = `ssh root@${sshHost}`;
+  const pleskSshTerminalUrl = pleskPanelBase ? `${pleskPanelBase}/modules/ssh-terminal/` : null;
+  const [copied, setCopied] = useState(false);
+
+  const handleCopySsh = async () => {
+    try {
+      await navigator.clipboard.writeText(sshCommand);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* ignore */
+    }
+  };
 
   return (
     <aside className="fixed left-0 top-0 z-40 h-screen w-64 bg-sidebar border-r border-sidebar-border">
       <div className="flex h-full flex-col">
-        {/* Logo */}
+        {/* Logo + SSH */}
         <div className="flex h-16 items-center gap-3 px-6 border-b border-sidebar-border">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary">
-            <Terminal className="h-5 w-5 text-primary-foreground" />
-          </div>
-          <div>
-            <h1 className="font-semibold text-sidebar-foreground">PleskAdmin</h1>
+          <Dialog>
+            <DialogTrigger asChild>
+              <button
+                type="button"
+                className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-primary hover:bg-primary/90 transition-colors cursor-pointer"
+                title="Conectar por SSH"
+              >
+                <Terminal className="h-5 w-5 text-primary-foreground" />
+              </button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-md bg-card border-border">
+              <DialogHeader>
+                <DialogTitle>Terminal SSH</DialogTitle>
+                <DialogDescription>
+                  Conéctate al servidor por SSH. Las credenciales son las mismas que para el login de Plesk.
+                </DialogDescription>
+              </DialogHeader>
+              {pleskSshTerminalUrl && (
+                <Button asChild className="w-full gap-2">
+                  <a href={pleskSshTerminalUrl} target="_blank" rel="noopener noreferrer">
+                    <Terminal className="h-4 w-4" />
+                    Abrir terminal web de Plesk
+                    <ExternalLink className="h-4 w-4" />
+                  </a>
+                </Button>
+              )}
+              <div className="flex items-center gap-2 rounded-lg bg-secondary/50 p-3 font-mono text-sm">
+                <code className="flex-1 break-all">{sshCommand}</code>
+                <Button variant="outline" size="icon" onClick={handleCopySsh} className="shrink-0">
+                  {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {pleskSshTerminalUrl ? 'O copia el comando para usar tu terminal local.' : 'Copia el comando y ejecútalo en tu terminal local.'}
+              </p>
+            </DialogContent>
+          </Dialog>
+          <div className="min-w-0 flex-1">
+            <h1 className="font-semibold text-sidebar-foreground truncate">PleskAdmin</h1>
             <p className="text-xs text-muted-foreground">Panel de Control</p>
           </div>
         </div>
 
         {/* Add Domain Button */}
         <div className="px-4 py-4">
-          <Button className="w-full gap-2 bg-primary hover:bg-primary/90">
-            <Plus className="h-4 w-4" />
-            Añadir Dominio
-          </Button>
+          {pleskPanelBase ? (
+            <Button asChild className="w-full gap-2 bg-primary hover:bg-primary/90">
+              <a href={`${pleskPanelBase}/admin/domain/list`} target="_blank" rel="noopener noreferrer">
+                <Plus className="h-4 w-4" />
+                Añadir Dominio
+              </a>
+            </Button>
+          ) : (
+            <Button className="w-full gap-2 bg-primary hover:bg-primary/90" disabled title="Configura PLESK_URL">
+              <Plus className="h-4 w-4" />
+              Añadir Dominio
+            </Button>
+          )}
         </div>
 
         {/* Main Navigation */}

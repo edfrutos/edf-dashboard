@@ -7,6 +7,9 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import Index from "./pages/Index";
 import Dominios from "./pages/Dominios";
 import SSL from "./pages/SSL";
+import Servidor from "./pages/Servidor";
+import Configuracion from "./pages/Configuracion";
+import Ayuda from "./pages/Ayuda";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient({
@@ -30,6 +33,9 @@ const App = () => (
             <Route path="/" element={<Index />} />
             <Route path="/dominios" element={<Dominios />} />
             <Route path="/ssl" element={<SSL />} />
+            <Route path="/servidor" element={<Servidor />} />
+            <Route path="/configuracion" element={<Configuracion />} />
+            <Route path="/ayuda" element={<Ayuda />} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>
