@@ -16,6 +16,14 @@ export function useDomains() {
   });
 }
 
+export function useConfig() {
+  return useQuery({
+    queryKey: ['config'],
+    queryFn: api.getConfig,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
 export function useServerStats() {
   const forceMock = useForceMockData();
   return useQuery({

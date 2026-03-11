@@ -3,15 +3,16 @@ import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Domain } from '@/types/domain';
 import { StatusBadge } from './StatusBadge';
-import { 
-  Globe, 
-  Shield, 
-  Calendar, 
-  HardDrive, 
+import { useConfig } from '@/api/queries';
+import {
+  Globe,
+  Shield,
+  Calendar,
+  HardDrive,
   Activity,
   ExternalLink,
   Settings,
-  MoreVertical
+  MoreVertical,
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -21,26 +22,29 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
+const NO_DATO = 'N/D';
+
 interface DomainCardProps {
   domain: Domain;
 }
 
 function formatDate(dateString: string): string {
-  if (!dateString) return 'N/A';
+  if (!dateString) return NO_DATO;
   const date = new Date(dateString);
-  return date.toLocaleDateString('es-ES', { 
-    day: '2-digit', 
-    month: 'short', 
-    year: 'numeric' 
+  if (isNaN(date.getTime())) return NO_DATO;
+  return date.toLocaleDateString('es-ES', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
   });
 }
 
 function getDaysUntil(dateString: string): number {
   if (!dateString) return -1;
   const date = new Date(dateString);
+  if (isNaN(date.getTime())) return -1;
   const today = new Date();
-  const diffTime = date.getTime() - today.getTime();
-  return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+  return Math.ceil((date.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
 }
 
 function formatIp(ip: unknown): string {
@@ -54,12 +58,32 @@ function formatIp(ip: unknown): string {
 }
 
 export function DomainCard({ domain }: DomainCardProps) {
+  const { data: config } = useConfig();
+  const pleskPanelBase = config?.pleskPanelBase ?? null;
+
   const diskUsage = Number(domain.diskUsage) || 0;
   const diskQuota = Number(domain.diskQuota) || 0;
   const hasDiskData = diskQuota > 1;
   const diskPercentage = hasDiskData ? (diskUsage / diskQuota) * 100 : 0;
   const sslDaysLeft = getDaysUntil(domain.sslExpiry);
   const domainDaysLeft = getDaysUntil(domain.domainExpiry);
+
+  const handleAbrirSitio = () => {
+    window.open(`https://${domain.name}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleConfigurar = () => {
+    if (!pleskPanelBase) return;
+    const type = domain.pleskOverviewType ?? 'domain';
+    const url = `${pleskPanelBase}/smb/web/overview/id/${domain.id}/type/${type}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleRenovarSSL = () => {
+    if (pleskPanelBase) {
+      window.open(`${pleskPanelBase}/modules/sslit/index.php/index/certificate/id/${domain.id}`, '_blank', 'noopener,noreferrer');
+    }
+  };
 
   return (
     <Card className="bg-card border-border card-hover group">
@@ -84,16 +108,26 @@ export function DomainCard({ domain }: DomainCardProps) {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="bg-popover border-border">
-              <DropdownMenuItem className="gap-2">
+              <DropdownMenuItem className="gap-2 cursor-pointer" onSelect={handleAbrirSitio}>
                 <ExternalLink className="h-4 w-4" />
                 Abrir sitio
               </DropdownMenuItem>
-              <DropdownMenuItem className="gap-2">
+              <DropdownMenuItem
+                className="gap-2 cursor-pointer"
+                onSelect={handleConfigurar}
+                disabled={!pleskPanelBase}
+                title={!pleskPanelBase ? 'Configura PLESK_URL en el servidor' : undefined}
+              >
                 <Settings className="h-4 w-4" />
                 Configurar
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem className="gap-2">
+              <DropdownMenuItem
+                className="gap-2 cursor-pointer"
+                onSelect={handleRenovarSSL}
+                disabled={!pleskPanelBase}
+                title={!pleskPanelBase ? 'Configura PLESK_URL en el servidor' : undefined}
+              >
                 <Shield className="h-4 w-4" />
                 Renovar SSL
               </DropdownMenuItem>
@@ -127,7 +161,7 @@ export function DomainCard({ domain }: DomainCardProps) {
                     <span className="ml-1 text-warning text-xs">({sslDaysLeft}d)</span>
                   )}
                 </>
-              ) : 'N/A'}
+              ) : NO_DATO}
             </p>
           </div>
           <div className="p-2.5 rounded-lg bg-secondary/50 border border-border">
@@ -154,7 +188,7 @@ export function DomainCard({ domain }: DomainCardProps) {
             <span className="font-mono text-muted-foreground">
               {hasDiskData
                 ? `${(diskUsage / 1000).toFixed(1)} GB / ${(diskQuota / 1000).toFixed(0)} GB`
-                : 'N/A'}
+                : NO_DATO}
             </span>
           </div>
           {hasDiskData && <Progress value={diskPercentage} className="h-1.5" />}
@@ -167,7 +201,7 @@ export function DomainCard({ domain }: DomainCardProps) {
             <span className="text-muted-foreground">Ancho de banda (mes)</span>
           </div>
           <span className="font-mono text-primary">
-            {(domain.bandwidth ?? 0) > 0 ? `${domain.bandwidth} GB` : 'N/A'}
+            {(domain.bandwidth ?? 0) > 0 ? `${domain.bandwidth} GB` : NO_DATO}
           </span>
         </div>
       </CardContent>

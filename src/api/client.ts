@@ -9,7 +9,12 @@ async function fetchApi<T>(path: string): Promise<T> {
   return res.json();
 }
 
+export interface AppConfig {
+  pleskPanelBase: string | null;
+}
+
 export const api = {
   getDomains: () => fetchApi<import('@/types/domain').Domain[]>(`/domains`),
   getServer: () => fetchApi<import('@/types/domain').ServerStats>(`/server`),
+  getConfig: () => fetchApi<AppConfig>(`/config`),
 };

@@ -14,10 +14,10 @@ const domainStatusConfig: Record<DomainStatus, { label: string; className: strin
 };
 
 const sslStatusConfig: Record<SSLStatus, { label: string; className: string }> = {
-  valid: { label: 'SSL Válido', className: 'bg-success/20 text-success border-success/30' },
-  expiring: { label: 'SSL Expira pronto', className: 'bg-warning/20 text-warning border-warning/30' },
-  expired: { label: 'SSL Expirado', className: 'bg-destructive/20 text-destructive border-destructive/30' },
-  none: { label: 'Sin SSL', className: 'bg-muted text-muted-foreground border-muted' },
+  valid: { label: 'Certificado válido', className: 'bg-success/20 text-success border-success/30' },
+  expiring: { label: 'Próximo a vencer', className: 'bg-warning/20 text-warning border-warning/30' },
+  expired: { label: 'Certificado vencido', className: 'bg-destructive/20 text-destructive border-destructive/30' },
+  none: { label: 'Sin certificado', className: 'bg-muted text-muted-foreground border-muted' },
 };
 
 export function StatusBadge({ status, type }: StatusBadgeProps) {

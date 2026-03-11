@@ -13,9 +13,16 @@ export default function Index() {
   const { data: domains, isLoading: domainsLoading, isError: domainsError, error: domainsErrorObj } = useDomains();
   const { data: serverStats, isLoading: serverLoading, isError: serverError, error: serverErrorObj } = useServerStats();
 
-  const rawDomains = domainsError ? mockDomains : (Array.isArray(domains) ? domains : mockDomains);
-  const displayDomains = rawDomains.filter((d) => d && typeof d.name === 'string');
-  const displayStats = serverError ? mockServerStats : (serverStats ?? mockServerStats);
+  const rawDomains = forceMock ? mockDomains : (domainsError ? mockDomains : (Array.isArray(domains) ? domains : mockDomains));
+  const seenIds = new Set<string>();
+  const displayDomains = rawDomains.filter((d) => {
+    if (!d || typeof d.name !== 'string') return false;
+    if (typeof d.id !== 'string' || d.id.trim() === '') return false;
+    if (seenIds.has(d.id)) return false;
+    seenIds.add(d.id);
+    return true;
+  });
+  const displayStats = forceMock ? mockServerStats : (serverError ? mockServerStats : (serverStats ?? mockServerStats));
 
   const activeDomains = displayDomains.filter(d => d.status === 'active').length;
   const sslExpiring = displayDomains.filter(d => d.sslStatus === 'expiring' || d.sslStatus === 'expired').length;

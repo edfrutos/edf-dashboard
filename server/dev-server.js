@@ -29,6 +29,12 @@ app.get('/api/health', (_, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
+app.get('/api/config', (_, res) => {
+  const pleskUrl = process.env.PLESK_URL?.replace(/\/$/, '') || '';
+  const pleskPanelBase = pleskUrl ? pleskUrl.replace(/\/api\/v2.*$/, '') : null;
+  res.json({ pleskPanelBase });
+});
+
 app.get('/api/plesk-test', async (_, res) => {
   try {
     const { getDomains } = await import('./services/plesk.js');

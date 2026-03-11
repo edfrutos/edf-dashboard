@@ -16,6 +16,8 @@ export interface Domain {
   lastUpdated: string;
   baseDomainId?: number;
   isSubdomain?: boolean;
+  /** type/domain para subdominios; type/site para dominios principales (edefrutos.me, multisitio) */
+  pleskOverviewType?: 'domain' | 'site';
 }
 
 export interface ServerStats {

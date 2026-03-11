@@ -3,10 +3,9 @@ import { DomainCard } from '@/components/dashboard/DomainCard';
 import { DomainsTable } from '@/components/dashboard/DomainsTable';
 import { mockDomains } from '@/data/mockData';
 import { useDomains, useForceMockData } from '@/api/queries';
-import { LayoutGrid, List, Loader2 } from 'lucide-react';
+import { LayoutGrid, List, Loader2, Search } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
-import { Search } from 'lucide-react';
 import { useState, useMemo } from 'react';
 
 export default function Dominios() {
@@ -14,8 +13,22 @@ export default function Dominios() {
   const { data: domains, isLoading: domainsLoading, isError: domainsError, error: domainsErrorObj } = useDomains();
   const [search, setSearch] = useState('');
 
-  const rawDomains = domainsError ? mockDomains : (Array.isArray(domains) ? domains : mockDomains);
-  const allDomains = rawDomains.filter((d) => d && typeof d.name === 'string');
+  const rawDomains = useMemo(
+    () =>
+      forceMock ? mockDomains : (domainsError ? mockDomains : (Array.isArray(domains) ? domains : mockDomains)),
+    [forceMock, domainsError, domains]
+  );
+
+  const allDomains = useMemo(() => {
+    const seenIds = new Set<string>();
+    return rawDomains.filter((d) => {
+      if (!d || typeof d.name !== 'string') return false;
+      if (typeof d.id !== 'string' || d.id.trim() === '') return false;
+      if (seenIds.has(d.id)) return false;
+      seenIds.add(d.id);
+      return true;
+    });
+  }, [rawDomains]);
 
   const displayDomains = useMemo(() => {
     if (!search.trim()) return allDomains;

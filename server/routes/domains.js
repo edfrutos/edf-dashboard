@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { getDomains, getDomainById, getServerIps } from '../services/plesk.js';
+import { getCertificatesForDomains, getCertificateInfo } from '../services/sslCertificate.js';
+import { getWebspaceStatsBatch } from '../services/pleskXml.js';
 
 export const domainsRouter = Router();
 
@@ -22,19 +24,37 @@ function extractIp(details) {
 
 function extractSsl(details) {
   if (!details) return { status: 'none', expiry: '' };
-  const cert = details.certificate ?? details.ssl ?? details.hosting_certificate;
+  // Plesk puede devolver el certificado en distintas rutas
+  const cert =
+    details.certificate ??
+    details.ssl ??
+    details.hosting_certificate ??
+    details.hosting?.certificate ??
+    details.hosting?.ssl ??
+    (Array.isArray(details.certificates) && details.certificates[0]) ??
+    details._embedded?.certificate ??
+    details._embedded?.certificates?.[0];
   if (!cert) return { status: 'none', expiry: '' };
-  const expiry = cert.valid_to ?? cert.expiry ?? cert.not_after ?? '';
+  const expiry =
+    cert.valid_to ??
+    cert.expiry ??
+    cert.not_after ??
+    cert.validTo ??
+    cert.expiration_date ??
+    (typeof cert === 'string' ? cert : '');
   const hasCert = !!expiry;
   let status = 'none';
   if (hasCert) {
     const expDate = expiry ? new Date(expiry) : null;
-    if (expDate) {
+    if (expDate && !isNaN(expDate.getTime())) {
       const daysLeft = (expDate - new Date()) / (1000 * 60 * 60 * 24);
       status = daysLeft < 0 ? 'expired' : daysLeft <= 30 ? 'expiring' : 'valid';
-    } else status = 'valid';
+    } else {
+      status = 'valid';
+    }
   }
-  return { status, expiry: expiry?.split('T')[0] ?? '' };
+  const expiryStr = typeof expiry === 'string' ? expiry.split('T')[0] : '';
+  return { status, expiry: expiryStr || '' };
 }
 
 function mapStatus(pleskStatus) {
@@ -46,10 +66,60 @@ function mapStatus(pleskStatus) {
   return 'active';
 }
 
-function mapPleskDomainToDashboard(pleskDomain, details = null) {
+function extractDomainExpiry(details) {
+  if (!details) return '';
+  return (
+    details.domain_expiry ??
+    details.domainExpiry ??
+    details.expiration_date ??
+    details.gen_info?.domain_expiry ??
+    details.gen_info?.expiration_date ??
+    ''
+  );
+}
+
+function extractDiskAndBandwidth(details) {
+  if (!details) return { diskUsage: 0, diskQuota: 1, bandwidth: 0 };
+  const diskUsage =
+    details.disk_usage ??
+    details.diskUsage ??
+    details.stat?.disk_space ??
+    details.resource_usage?.disk_space ??
+    0;
+  const diskQuota =
+    details.disk_quota ??
+    details.diskQuota ??
+    details.limits?.disk_space ??
+    details.hosting?.disk_space ??
+    1;
+  const trafficBytes =
+    details.bandwidth ??
+    details.traffic ??
+    details.stat?.traffic ??
+    details.resource_usage?.traffic ??
+    0;
+  const raw = parseInt(trafficBytes, 10) || 0;
+  const bandwidthGb = raw > 1e9 ? raw / (1024 * 1024 * 1024) : raw;
+  return { diskUsage, diskQuota, bandwidth: bandwidthGb };
+}
+
+function mapPleskDomainToDashboard(pleskDomain, details = null, sslOverride = null, webspaceOverride = null) {
   const isSubdomain = (pleskDomain.base_domain_id ?? 0) > 0;
   const ip = extractIp(details) ?? extractIp(pleskDomain) ?? '-';
-  const ssl = extractSsl(details) ?? extractSsl(pleskDomain) ?? { status: 'none', expiry: '' };
+  const ssl =
+    sslOverride ?? extractSsl(details) ?? extractSsl(pleskDomain) ?? { status: 'none', expiry: '' };
+
+  const rest = extractDiskAndBandwidth(details);
+  const diskUsage = webspaceOverride?.diskUsage ?? rest.diskUsage;
+  const diskQuota = webspaceOverride?.diskQuota ?? rest.diskQuota;
+  const bandwidth = webspaceOverride?.bandwidth ?? rest.bandwidth;
+  const domainExpiry =
+    webspaceOverride?.domainExpiry ||
+    extractDomainExpiry(details) ||
+    extractDomainExpiry(pleskDomain);
+
+  // type=domain funciona para efjdefrutos.com y subdominios; type=site para edefrutos.me y multisitio
+  const pleskOverviewType = isSubdomain ? 'domain' : 'site';
 
   return {
     id: String(pleskDomain.id),
@@ -58,15 +128,16 @@ function mapPleskDomainToDashboard(pleskDomain, details = null) {
     status: mapStatus(details?.status ?? pleskDomain.status),
     sslStatus: ssl.status,
     sslExpiry: ssl.expiry,
-    domainExpiry: details?.domain_expiry ?? '',
-    diskUsage: details?.disk_usage ?? 0,
-    diskQuota: details?.disk_quota ?? 1,
-    bandwidth: details?.bandwidth ?? 0,
+    domainExpiry,
+    diskUsage,
+    diskQuota: diskQuota > 0 ? diskQuota : 1,
+    bandwidth,
     createdAt: pleskDomain.created || '',
     lastUpdated: pleskDomain.created || '',
     baseDomainId: pleskDomain.base_domain_id,
     isSubdomain,
     wwwRoot: pleskDomain.www_root,
+    pleskOverviewType,
   };
 }
 
@@ -79,6 +150,13 @@ domainsRouter.get('/', async (req, res) => {
     const domainList = Array.isArray(pleskDomains) ? pleskDomains : [];
     const defaultIp = serverIps[0] ?? '-';
 
+    // La API Plesk no devuelve info de certificados; obtenemos SSL real conectando por HTTPS
+    const hostnames = domainList.map((d) => d.name || d.ascii_name).filter(Boolean);
+    const [certsMap, webspaceStatsMap] = await Promise.all([
+      getCertificatesForDomains(hostnames, 6),
+      getWebspaceStatsBatch(domainList),
+    ]);
+
     const detailsResults = await Promise.allSettled(
       domainList.map((d) => getDomainById(d.id))
     );
@@ -87,7 +165,10 @@ domainsRouter.get('/', async (req, res) => {
       const result = detailsResults[i];
       const details = result?.status === 'fulfilled' ? result.value : null;
       const detailObj = Array.isArray(details) ? details[0] : details;
-      const mapped = mapPleskDomainToDashboard(d, detailObj);
+      const hostname = d.name || d.ascii_name;
+      const sslOverride = hostname ? certsMap.get(hostname) : null;
+      const webspaceOverride = webspaceStatsMap.get(String(d.id)) ?? null;
+      const mapped = mapPleskDomainToDashboard(d, detailObj, sslOverride, webspaceOverride);
       if (mapped.ip === '-' && defaultIp !== '-') mapped.ip = defaultIp;
       return mapped;
     });
@@ -107,7 +188,13 @@ domainsRouter.get('/:id', async (req, res) => {
     const details = await getDomainById(req.params.id);
     const domain = Array.isArray(details) ? details[0] : details;
     if (!domain) return res.status(404).json({ error: 'Domain not found' });
-    res.json(mapPleskDomainToDashboard(domain, domain));
+    const hostname = domain.name || domain.ascii_name;
+    const [sslOverride, webspaceStatsMap] = await Promise.all([
+      hostname ? getCertificateInfo(hostname) : null,
+      getWebspaceStatsBatch([domain]),
+    ]);
+    const webspaceOverride = webspaceStatsMap.get(String(domain.id)) ?? null;
+    res.json(mapPleskDomainToDashboard(domain, domain, sslOverride, webspaceOverride));
   } catch (error) {
     console.error('[domains/:id] Error:', error.message);
     res.status(500).json({
