@@ -11,7 +11,7 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 ### Características principales
 
 | Funcionalidad | Descripción |
-|---------------|-------------|
+| ------------- | ----------- |
 | **Datos en vivo** | Conexión a la API REST de Plesk v2 para obtener dominios y estado del servidor |
 | **Fallback a mock** | Si la API no está disponible, usa datos de ejemplo para desarrollo/demo |
 | **Vista dual** | Dominios mostrados en tarjetas o en tabla |
@@ -73,9 +73,9 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 ### 3.1 Páginas y rutas
 
 | Ruta | Estado | Notas |
-|------|--------|-------|
+| ---- | ------ | ----- |
 | `/` (Panel) | ✅ Hecho | Dashboard principal |
-| `/dominios` | ❌ Pendiente | Enlace en sidebar, actualmente redirige a 404 |
+| `/dominios` | ✅ Hecho | Página dedicada con búsqueda, tarjetas y tabla |
 | `/ssl` | ❌ Pendiente | SSL/TLS — gestión de certificados |
 | `/servidor` | ❌ Pendiente | Vista detallada del servidor |
 | `/configuracion` | ❌ Pendiente | Configuración del dashboard |
@@ -132,7 +132,7 @@ npm run build
 
 ## 5. Estructura del proyecto
 
-```
+```text
 edf-dashboard/
 ├── server/
 │   ├── dev-server.js      # Servidor unificado (Vite + Express)
@@ -167,7 +167,7 @@ edf-dashboard/
 ## 6. Historial de cambios relevantes
 
 | Fecha | Cambio |
-|-------|--------|
+| ----- | ------ |
 | — | Integración inicial con Plesk API |
 | — | Soporte certificados autofirmados (`PLESK_INSECURE_SKIP_TLS`) |
 | — | Normalización de IPs (objeto `{ipv4, netmask, interface, type}` → string) |
@@ -176,4 +176,6 @@ edf-dashboard/
 
 ---
 
-*Última actualización: Marzo 2025*
+### Última actualización
+
+Marzo 2025
