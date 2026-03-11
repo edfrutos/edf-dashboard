@@ -1,0 +1,87 @@
+import https from 'https';
+import axios from 'axios';
+
+const PLESK_URL = process.env.PLESK_URL?.replace(/\/$/, '') || '';
+const PLESK_API_KEY = process.env.PLESK_API_KEY || '';
+const PLESK_INSECURE = process.env.PLESK_INSECURE_SKIP_TLS === '1' || process.env.PLESK_INSECURE_SKIP_TLS === 'true';
+
+const httpsAgent = new https.Agent({
+  rejectUnauthorized: !PLESK_INSECURE,
+});
+
+async function pleskFetch(path, options = {}) {
+  if (!PLESK_URL || !PLESK_API_KEY) {
+    throw new Error('PLESK_URL and PLESK_API_KEY must be set in environment');
+  }
+
+  const url = `${PLESK_URL}${path.startsWith('/') ? path : `/${path}`}`;
+  try {
+    const response = await axios({
+      ...options,
+      url,
+      method: options.method || 'GET',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'X-API-Key': PLESK_API_KEY,
+        ...options.headers,
+      },
+      httpsAgent,
+      timeout: 15000,
+    });
+    return response.data;
+  } catch (err) {
+    if (err.response) {
+      const text = typeof err.response.data === 'string' ? err.response.data : JSON.stringify(err.response.data);
+      throw new Error(`Plesk API error ${err.response.status}: ${text}`);
+    }
+    if (err.code === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' || err.message?.includes('self-signed')) {
+      throw new Error('Plesk usa certificado autofirmado. Añade PLESK_INSECURE_SKIP_TLS=1 en .env');
+    }
+    if (err.code === 'ECONNREFUSED' || err.code === 'ENOTFOUND') {
+      throw new Error(`No se puede conectar a Plesk (${err.code}). Revisa PLESK_URL y que el servidor esté accesible.`);
+    }
+    throw new Error(err.message || 'fetch failed');
+  }
+}
+
+function toArray(data) {
+  if (Array.isArray(data)) return data;
+  if (data?._embedded?.items) return data._embedded.items;
+  if (data?.objects) return data.objects;
+  if (data?.domains) return data.domains;
+  return [];
+}
+
+export async function getDomains() {
+  const data = await pleskFetch('/api/v2/domains');
+  return toArray(data);
+}
+
+export async function getDomainById(id) {
+  const data = await pleskFetch(`/api/v2/domains/${id}`);
+  return Array.isArray(data) ? data : (data?._embedded?.items ?? [data].filter(Boolean));
+}
+
+export async function getServerInfo() {
+  const data = await pleskFetch('/api/v2/server');
+  return Array.isArray(data) ? data[0] : (data?.objects?.[0] ?? data?._embedded?.items?.[0] ?? data);
+}
+
+function ipToString(ip) {
+  if (typeof ip === 'string') return ip;
+  if (ip && typeof ip === 'object') {
+    return ip.ipv4 ?? ip.ipv6 ?? ip.ip_address ?? ip.address ?? ip.ip ?? null;
+  }
+  return null;
+}
+
+export async function getServerIps() {
+  try {
+    const data = await pleskFetch('/api/v2/server/ips');
+    const ips = data?.objects ?? (Array.isArray(data) ? data : []);
+    return ips.map((i) => ipToString(i)).filter(Boolean);
+  } catch {
+    return [];
+  }
+}

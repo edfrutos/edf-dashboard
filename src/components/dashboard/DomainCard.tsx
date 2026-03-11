@@ -43,8 +43,21 @@ function getDaysUntil(dateString: string): number {
   return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 }
 
+function formatIp(ip: unknown): string {
+  if (typeof ip === 'string') return ip;
+  if (ip && typeof ip === 'object' && !Array.isArray(ip)) {
+    const o = ip as Record<string, unknown>;
+    const val = o.ipv4 ?? o.ipv6 ?? o.ip_address ?? o.address;
+    return val != null ? String(val) : 'N/A';
+  }
+  return 'N/A';
+}
+
 export function DomainCard({ domain }: DomainCardProps) {
-  const diskPercentage = (domain.diskUsage / domain.diskQuota) * 100;
+  const diskUsage = Number(domain.diskUsage) || 0;
+  const diskQuota = Number(domain.diskQuota) || 0;
+  const hasDiskData = diskQuota > 1;
+  const diskPercentage = hasDiskData ? (diskUsage / diskQuota) * 100 : 0;
   const sslDaysLeft = getDaysUntil(domain.sslExpiry);
   const domainDaysLeft = getDaysUntil(domain.domainExpiry);
 
@@ -61,7 +74,7 @@ export function DomainCard({ domain }: DomainCardProps) {
               <h3 className="font-mono font-semibold text-foreground group-hover:text-primary transition-colors">
                 {domain.name}
               </h3>
-              <p className="font-mono text-xs text-muted-foreground">{domain.ip}</p>
+              <p className="font-mono text-xs text-muted-foreground">{formatIp(domain.ip)}</p>
             </div>
           </div>
           <DropdownMenu>
@@ -90,6 +103,11 @@ export function DomainCard({ domain }: DomainCardProps) {
 
         {/* Status Badges */}
         <div className="flex flex-wrap gap-2 mb-4">
+          {domain.isSubdomain && (
+            <span className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+              Subdominio
+            </span>
+          )}
           <StatusBadge status={domain.status} type="domain" />
           <StatusBadge status={domain.sslStatus} type="ssl" />
         </div>
@@ -134,10 +152,12 @@ export function DomainCard({ domain }: DomainCardProps) {
               <span className="text-muted-foreground">Espacio en disco</span>
             </div>
             <span className="font-mono text-muted-foreground">
-              {(domain.diskUsage / 1000).toFixed(1)} GB / {(domain.diskQuota / 1000).toFixed(0)} GB
+              {hasDiskData
+                ? `${(diskUsage / 1000).toFixed(1)} GB / ${(diskQuota / 1000).toFixed(0)} GB`
+                : 'N/A'}
             </span>
           </div>
-          <Progress value={diskPercentage} className="h-1.5" />
+          {hasDiskData && <Progress value={diskPercentage} className="h-1.5" />}
         </div>
 
         {/* Bandwidth */}
@@ -146,7 +166,9 @@ export function DomainCard({ domain }: DomainCardProps) {
             <Activity className="h-3 w-3 text-muted-foreground" />
             <span className="text-muted-foreground">Ancho de banda (mes)</span>
           </div>
-          <span className="font-mono text-primary">{domain.bandwidth} GB</span>
+          <span className="font-mono text-primary">
+            {(domain.bandwidth ?? 0) > 0 ? `${domain.bandwidth} GB` : 'N/A'}
+          </span>
         </div>
       </CardContent>
     </Card>

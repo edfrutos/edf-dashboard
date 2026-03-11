@@ -14,6 +14,8 @@ export interface Domain {
   bandwidth: number; // GB used this month
   createdAt: string;
   lastUpdated: string;
+  baseDomainId?: number;
+  isSubdomain?: boolean;
 }
 
 export interface ServerStats {

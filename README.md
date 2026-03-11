@@ -2,18 +2,16 @@
 
 ## Project info
 
-**URL**: https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID
+**URL**: <https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID>
 
 ## How can I edit this code?
 
 There are several ways of editing your application.
-
 **Use Lovable**
 
 Simply visit the [Lovable Project](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and start prompting.
 
 Changes made via Lovable will be committed automatically to this repo.
-
 **Use your preferred IDE**
 
 If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
@@ -36,12 +34,49 @@ npm i
 npm run dev
 ```
 
+## Integración con Plesk
+
+El dashboard puede mostrar datos en vivo desde tu servidor Plesk. Para activarlo:
+
+1. **Configura las variables de entorno** en `.env`:
+
+   ```sh
+   PLESK_URL=https://tu-servidor.plesk.page:8443
+   PLESK_API_KEY=tu-api-key-de-plesk
+   ```
+
+2. **Inicia el backend proxy** (en una terminal):
+
+   ```sh
+   npm run dev:server
+   ```
+
+3. **Inicia el frontend** (en otra terminal):
+
+   ```sh
+   npm run dev
+   ```
+
+   O usa ambos a la vez:
+
+   ```sh
+   npm run dev:all
+   ```
+
+Si el backend no está corriendo, el dashboard usará datos de ejemplo.
+
+**Probar conexión a Plesk:**
+
+```sh
+curl http://localhost:3002/api/plesk-test
+```
+
+Si falla, revisa PLESK_URL, PLESK_API_KEY y que la API key no tenga restricción de IP.
 **Edit a file directly in GitHub**
 
 - Navigate to the desired file(s).
 - Click the "Edit" button (pencil icon) at the top right of the file view.
 - Make your changes and commit the changes.
-
 **Use GitHub Codespaces**
 
 - Navigate to the main page of your repository.

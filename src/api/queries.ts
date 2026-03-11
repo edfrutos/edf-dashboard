@@ -1,0 +1,28 @@
+import { useQuery } from '@tanstack/react-query';
+import { api } from './client';
+
+export function useForceMockData() {
+  return typeof window !== 'undefined' && sessionStorage.getItem('useMockData') === 'true';
+}
+
+export function useDomains() {
+  const forceMock = useForceMockData();
+  return useQuery({
+    queryKey: ['domains', forceMock],
+    queryFn: api.getDomains,
+    staleTime: 60 * 1000,
+    enabled: !forceMock,
+    retry: (failureCount, error) => failureCount < 2 && !String(error?.message).includes('401'),
+  });
+}
+
+export function useServerStats() {
+  const forceMock = useForceMockData();
+  return useQuery({
+    queryKey: ['server', forceMock],
+    queryFn: api.getServer,
+    staleTime: 60 * 1000,
+    enabled: !forceMock,
+    retry: (failureCount, error) => failureCount < 2 && !String(error?.message).includes('401'),
+  });
+}
