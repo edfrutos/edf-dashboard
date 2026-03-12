@@ -72,6 +72,8 @@ curl http://localhost:3002/api/plesk-test
 ```
 
 Si falla, revisa PLESK_URL, PLESK_API_KEY y que la API key no tenga restricción de IP.
+
+**CPU:** Plesk devuelve l1 en % (0-100). Se usa directamente y se limita a 100.
 **Edit a file directly in GitHub**
 
 - Navigate to the desired file(s).

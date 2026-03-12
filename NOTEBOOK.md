@@ -62,7 +62,7 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 
 ### 2.3 Integración Plesk
 
-- [x] Variables de entorno: `PLESK_URL`, `PLESK_API_KEY`, `PLESK_INSECURE_SKIP_TLS`, `PLESK_USER`, `PLESK_PASSWORD` (opcionales, para XML API)
+- [x] Variables de entorno: `PLESK_URL`, `PLESK_API_KEY`, `PLESK_INSECURE_SKIP_TLS`, `PLESK_USER`, `PLESK_PASSWORD` (opcionales, para XML API), `PLESK_CPU_CORES` (núcleos para cálculo CPU correcto)
 - [x] Normalización de IPs en backend y frontend (objetos → strings)
 - [x] Fallback a datos mock cuando la API falla o no está configurada
 
@@ -193,7 +193,7 @@ edf-dashboard/
 | — | Configurar: subdominios type=domain; dominios principales type=site (edefrutos.me, multisitio) |
 | — | Estadísticas reales: XML API con PLESK_USER/PLESK_PASSWORD — server.get_stat (CPU, RAM, disco, uptime), webspace.get (disco, tráfico por dominio) |
 | — | Hostname dinámico en sidebar desde /api/server |
-| — | Corrección CPU: l1 de Plesk es ya % (0-100), no load average — se usa directamente |
+| — | Corrección CPU: l1 es load average (1=100% 1 núcleo). Fórmula (load/cores)*100, PLESK_CPU_CORES en .env |
 | — | Página /servidor: vista detallada del estado del servidor |
 | — | Búsqueda Header: navega a /dominios?q=; Dominios sincroniza búsqueda con URL |
 | — | Terminal SSH: botón shell abre diálogo con comando `ssh root@host` y copiar (host desde PLESK_URL) |
@@ -217,9 +217,9 @@ edf-dashboard/
 
 **Resumen de la rama**: SSL real por dominio, estadísticas servidor/dominios vía XML API, hostname dinámico, corrección métrica CPU.
 
-### Rama feature/terminal-config-ayuda — concluida
+### Rama feature/terminal-config-ayuda — concluida (fusionada)
 
-**Resumen de la rama**: Terminal SSH (web + comando), páginas Configuración y Ayuda, enlaces Plesk, botón Añadir dominio.
+**Resumen de la rama**: Terminal SSH (web + comando), páginas Configuración y Ayuda, enlaces Plesk, botón Añadir dominio, Perfil con datos reales, Configuración usuarios+servidor.
 
 ### Última actualización
 

@@ -19,8 +19,11 @@ function mapPleskServerToDashboard(pleskData, xmlStats = null) {
     return { ...DEFAULT_STATS, hostname: 'Unknown', os: 'Unknown', pleskVersion: 'Unknown' };
   }
 
+  const rawCpu = xmlStats?.cpuUsage ?? DEFAULT_STATS.cpuUsage;
+  const cpuUsage = typeof rawCpu === 'number' ? Math.min(100, Math.max(0, rawCpu)) : DEFAULT_STATS.cpuUsage;
+
   return {
-    cpuUsage: xmlStats?.cpuUsage ?? DEFAULT_STATS.cpuUsage,
+    cpuUsage,
     ramUsage: xmlStats?.ramUsage ?? DEFAULT_STATS.ramUsage,
     ramTotal: xmlStats?.ramTotal ?? DEFAULT_STATS.ramTotal,
     diskUsage: xmlStats?.diskUsage ?? DEFAULT_STATS.diskUsage,

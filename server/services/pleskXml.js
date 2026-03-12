@@ -82,7 +82,7 @@ export async function getServerStatistics() {
     diskUsed += parseInt(d.used, 10) || 0;
   }
 
-  // CPU: l1, l5, l15 son ya porcentajes (0-100) según doc Plesk
+  // CPU: según docs Plesk, l1/l5/l15 ya vienen en % (0-100). Usar directamente.
   const load1 = parseFloat(load.l1, 10) || 0;
   const cpuUsage = Math.min(100, Math.max(0, Math.round(load1)));
 
