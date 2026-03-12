@@ -182,7 +182,7 @@ edf-dashboard/
 | — | Endpoint `/api/plesk-test` para verificar conexión |
 | — | SSL real: conexión HTTPS a cada dominio para obtener certificado (la API Plesk no lo expone) |
 | — | Acciones menú: Abrir sitio, Configurar, Renovar SSL (usan PLESK_URL para panel) |
-| — | URLs Plesk Obsidian: /smb/web/overview/id/{id}/type/{domain|site}, /modules/sslit/index.php/index/certificate/id/{id} |
+| — | URLs Plesk Obsidian: /smb/web/overview/id/{id}/type/{domain\|site}, /modules/sslit/index.php/index/certificate/id/{id} |
 | — | Configurar: subdominios type=domain; dominios principales type=site (edefrutos.me, multisitio) |
 | — | Estadísticas reales: XML API con PLESK_USER/PLESK_PASSWORD — server.get_stat (CPU, RAM, disco, uptime), webspace.get (disco, tráfico por dominio) |
 | — | Hostname dinámico en sidebar desde /api/server |
