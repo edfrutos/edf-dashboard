@@ -14,8 +14,29 @@ export interface AppConfig {
   sshHost: string | null;
 }
 
+export interface AdminUser {
+  id?: number;
+  login: string;
+  name: string;
+  email: string | null;
+  type: string;
+  company: string | null;
+}
+
+export interface PleskClient {
+  id: number;
+  login?: string;
+  name?: string;
+  email?: string;
+  type?: string;
+  role?: string;
+  company?: string;
+}
+
 export const api = {
   getDomains: () => fetchApi<import('@/types/domain').Domain[]>(`/domains`),
   getServer: () => fetchApi<import('@/types/domain').ServerStats>(`/server`),
   getConfig: () => fetchApi<AppConfig>(`/config`),
+  getUser: () => fetchApi<AdminUser>(`/user`),
+  getClients: () => fetchApi<PleskClient[]>(`/clients`),
 };
