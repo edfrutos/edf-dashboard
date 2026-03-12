@@ -34,3 +34,25 @@ export function useServerStats() {
     retry: (failureCount, error) => failureCount < 2 && !String(error?.message).includes('401'),
   });
 }
+
+export function useUser() {
+  const forceMock = useForceMockData();
+  return useQuery({
+    queryKey: ['user', forceMock],
+    queryFn: api.getUser,
+    staleTime: 5 * 60 * 1000,
+    enabled: !forceMock,
+    retry: (failureCount, error) => failureCount < 2 && !String(error?.message).includes('401'),
+  });
+}
+
+export function useClients() {
+  const forceMock = useForceMockData();
+  return useQuery({
+    queryKey: ['clients', forceMock],
+    queryFn: api.getClients,
+    staleTime: 60 * 1000,
+    enabled: !forceMock,
+    retry: (failureCount, error) => failureCount < 2 && !String(error?.message).includes('401'),
+  });
+}

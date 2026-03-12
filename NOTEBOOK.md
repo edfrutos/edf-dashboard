@@ -47,11 +47,16 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
   - `GET /api/server` — Estado del servidor
   - `GET /api/health` — Health check
   - `GET /api/plesk-test` — Prueba de conexión a Plesk
+  - `GET /api/config` — Configuración frontend (pleskPanelBase, sshHost)
+  - `GET /api/user` — Usuario administrador actual (desde Plesk o PLESK_USER)
+  - `GET /api/clients` — Lista de clientes/usuarios de Plesk
 - [x] **Servicio Plesk** (`server/services/plesk.js`):
   - `getDomains()` — Lista dominios
   - `getDomainById(id)` — Detalle de dominio
   - `getServerInfo()` — Info del servidor
   - `getServerIps()` — IPs del servidor (normalizadas a string)
+  - `getClients()` — Lista clientes/usuarios (admins, resellers, customers)
+  - `getAdminUser()` — Usuario admin actual (Plesk o PLESK_USER)
 - [x] **Mapeo de datos**: Conversión de respuestas Plesk al formato del dashboard
 - [x] **Soporte TLS**: `PLESK_INSECURE_SKIP_TLS=1` para certificados autofirmados
 
@@ -78,10 +83,11 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 | `/dominios` | ✅ Hecho | Página dedicada con búsqueda, tarjetas y tabla |
 | `/ssl` | ✅ Hecho | SSL/TLS — gestión de certificados por dominio |
 | `/servidor` | ✅ Hecho | Vista detallada del servidor (estado, CPU, RAM, disco) |
-| `/configuracion` | ✅ Hecho | Sugerencias de configuración a nivel servidor |
+| `/configuracion` | ✅ Hecho | Gestión de usuarios + configuración servidor (Imunify 360, Monitoring, BD, correo, etc.) |
+| `/perfil` | ✅ Hecho | Mi Cuenta — información del perfil de administrador |
 | `/ayuda` | ✅ Hecho | Enlaces a docs.plesk.com y recursos |
 
-### 3.2 Acciones no implementadas
+### 3.2 Acciones implementadas
 
 - [x] **Añadir dominio**: Abre /admin/domain/list en Plesk (requiere PLESK_URL)
 - [x] **Abrir sitio**: Abre `https://{dominio}` en nueva pestaña
@@ -160,6 +166,7 @@ edf-dashboard/
 │   │   ├── SSL.tsx        # /ssl
 │   │   ├── Servidor.tsx   # /servidor
 │   │   ├── Configuracion.tsx  # /configuracion
+│   │   ├── Perfil.tsx     # /perfil
 │   │   ├── Ayuda.tsx      # /ayuda
 │   │   └── NotFound.tsx
 │   └── types/
@@ -195,6 +202,14 @@ edf-dashboard/
 | — | Terminal SSH: enlace a terminal web Plesk (/modules/ssh-terminal/) |
 | — | Configuración: enlaces directos a Plesk (admin/domain/list, firewall, Fail2Ban, ModSecurity, etc.) |
 | — | Añadir dominio: botón abre /admin/domain/list en Plesk |
+| — | Menú usuario: Perfil → /perfil, Configuración → /configuracion, Cerrar sesión (toast + home) |
+| — | Botón Refresh: invalida queries y muestra toast |
+| — | Campana notificaciones: dropdown con placeholder "No hay notificaciones nuevas" |
+| — | Perfil: datos reales del admin desde /api/user (Plesk clients o PLESK_USER) |
+| — | Configuración: gestión de usuarios (lista desde /api/clients, enlaces a Plesk para crear/editar) |
+| — | Configuración: sección servidor restaurada (Seguridad, BD, Correo, Backups, Tareas, DNS, API) |
+| — | Seguridad: Imunify 360 en lugar de "Seguridad (en general)" |
+| — | DNS y red: Monitoring en lugar de "Servidores DNS (en general)" |
 
 ---
 
@@ -208,4 +223,4 @@ edf-dashboard/
 
 ### Última actualización
 
-Marzo 2025
+Marzo 2026

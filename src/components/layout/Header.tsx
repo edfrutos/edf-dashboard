@@ -1,4 +1,6 @@
-import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Bell, Search, RefreshCw, User } from 'lucide-react';
@@ -14,7 +16,7 @@ import { useState, useEffect } from 'react';
 
 export function Header() {
   const navigate = useNavigate();
-  const location = useLocation();
+  const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const qFromUrl = searchParams.get('q') ?? '';
   const [searchValue, setSearchValue] = useState(qFromUrl);
@@ -33,6 +35,16 @@ export function Header() {
     }
   };
 
+  const handleRefresh = () => {
+    queryClient.invalidateQueries();
+    toast.success('Datos actualizados');
+  };
+
+  const handleCerrarSesion = () => {
+    toast.success('Sesión cerrada');
+    navigate('/');
+  };
+
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-background/95 backdrop-blur px-6">
       {/* Search */}
@@ -49,14 +61,36 @@ export function Header() {
 
       {/* Actions */}
       <div className="flex items-center gap-2">
-        <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="text-muted-foreground hover:text-foreground"
+          onClick={handleRefresh}
+          title="Actualizar datos"
+        >
           <RefreshCw className="h-5 w-5" />
         </Button>
         
-        <Button variant="ghost" size="icon" className="relative text-muted-foreground hover:text-foreground">
-          <Bell className="h-5 w-5" />
-          <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-destructive" />
-        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="relative text-muted-foreground hover:text-foreground"
+              title="Notificaciones"
+            >
+              <Bell className="h-5 w-5" />
+              <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-destructive" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-72 bg-popover border-border">
+            <DropdownMenuLabel>Notificaciones</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <div className="px-2 py-4 text-center text-sm text-muted-foreground">
+              No hay notificaciones nuevas
+            </div>
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -67,10 +101,12 @@ export function Header() {
           <DropdownMenuContent align="end" className="w-56 bg-popover border-border">
             <DropdownMenuLabel>Mi Cuenta</DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem>Perfil</DropdownMenuItem>
-            <DropdownMenuItem>Configuración</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => navigate('/perfil')}>Perfil</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => navigate('/configuracion')}>Configuración</DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="text-destructive">Cerrar sesión</DropdownMenuItem>
+            <DropdownMenuItem className="text-destructive" onClick={handleCerrarSesion}>
+              Cerrar sesión
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

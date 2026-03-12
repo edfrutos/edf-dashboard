@@ -29,6 +29,33 @@ app.get('/api/health', (_, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
+app.get('/api/user', async (_, res) => {
+  try {
+    const { getAdminUser } = await import('./services/plesk.js');
+    const user = await getAdminUser();
+    res.json(user);
+  } catch (err) {
+    const pleskUser = process.env.PLESK_USER || 'admin';
+    res.json({
+      login: pleskUser,
+      name: pleskUser,
+      email: null,
+      type: 'admin',
+      company: null,
+    });
+  }
+});
+
+app.get('/api/clients', async (_, res) => {
+  try {
+    const { getClients } = await import('./services/plesk.js');
+    const clients = await getClients();
+    res.json(clients);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.get('/api/config', (_, res) => {
   const pleskUrl = process.env.PLESK_URL?.replace(/\/$/, '') || '';
   const pleskPanelBase = pleskUrl ? pleskUrl.replace(/\/api\/v2.*$/, '') : null;

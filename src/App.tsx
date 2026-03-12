@@ -9,6 +9,7 @@ import Dominios from "./pages/Dominios";
 import SSL from "./pages/SSL";
 import Servidor from "./pages/Servidor";
 import Configuracion from "./pages/Configuracion";
+import Perfil from "./pages/Perfil";
 import Ayuda from "./pages/Ayuda";
 import NotFound from "./pages/NotFound";
 
@@ -35,6 +36,7 @@ const App = () => (
             <Route path="/ssl" element={<SSL />} />
             <Route path="/servidor" element={<Servidor />} />
             <Route path="/configuracion" element={<Configuracion />} />
+            <Route path="/perfil" element={<Perfil />} />
             <Route path="/ayuda" element={<Ayuda />} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />

@@ -1,26 +1,31 @@
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { useConfig } from '@/api/queries';
+import { useConfig, useClients } from '@/api/queries';
 import {
+  Users,
+  UserPlus,
+  ExternalLink,
+  Loader2,
   Shield,
+  UserCog,
+  UserCheck,
   Database,
   Mail,
   FileText,
   Clock,
   Globe,
   Key,
-  ExternalLink,
 } from 'lucide-react';
 
 const serverSettings = [
   {
     icon: Shield,
     title: 'Seguridad',
-    panelPath: '/admin/server/secure-passwords',
+    panelPath: '/modules/imunify360/?context=extNavButton_imunify360_1#/360/admin/dashboard?timeframe=30d',
     docUrl: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/server-administration/',
     items: [
-      { label: 'Seguridad (en general)', path: '/admin/server/secure-passwords', doc: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/server-administration/' },
+      { label: 'Imunify 360', path: '/modules/imunify360/?context=extNavButton_imunify360_1#/360/admin/dashboard?timeframe=30d', doc: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/server-administration/' },
       { label: 'Cortafuegos: reglas de entrada/salida', path: '/modules/firewall/', doc: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/plesk-administration/plesk-for-linux-the-plesk-firewall.72046' },
       { label: 'Fail2Ban: protección contra fuerza bruta', path: '/admin/server-protection/settings', doc: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/server-administration/protection-against-brute-force-attacks-fail2ban.73381' },
       { label: 'ModSecurity: WAF para Apache/Nginx', path: '/admin/web-app-firewall/general', doc: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/server-administration/web-application-firewall-modsecurity.73383' },
@@ -75,10 +80,10 @@ const serverSettings = [
   {
     icon: Globe,
     title: 'DNS y red',
-    panelPath: '/cp/dns/records',
+    panelPath: '/modules/monitoring/index.php/cloud/main?context=extNavButton_monitoring_1',
     docUrl: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/dns/',
     items: [
-      { label: 'Servidores DNS (en general)', path: '/cp/dns/records', doc: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/dns/dns-server-settings.65295' },
+      { label: 'Monitoring', path: '/modules/monitoring/index.php/cloud/main?context=extNavButton_monitoring_1', doc: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/dns/dns-server-settings.65295' },
       { label: 'Configuración de IPv6', path: '/cp/dns/records', doc: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/server-administration/ip-addresses.65252' },
       { label: 'Límites de ancho de banda por plan', path: '/cp/dns/records', doc: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/customers-and-resellers/service-plans.65299' },
     ],
@@ -96,9 +101,19 @@ const serverSettings = [
   },
 ];
 
+const typeLabels: Record<string, string> = {
+  admin: 'Administrador',
+  administrator: 'Administrador',
+  reseller: 'Revendedor',
+  customer: 'Cliente',
+};
+
 export default function Configuracion() {
   const { data: config } = useConfig();
+  const { data: clients, isLoading, error } = useClients();
   const pleskPanelBase = config?.pleskPanelBase ?? null;
+  const customerListUrl = pleskPanelBase ? `${pleskPanelBase}/admin/customer/list` : null;
+  const createCustomerUrl = pleskPanelBase ? `${pleskPanelBase}/admin/customer/create` : null;
 
   return (
     <DashboardLayout>
@@ -106,74 +121,193 @@ export default function Configuracion() {
         <div>
           <h1 className="text-2xl font-bold text-foreground">Configuración</h1>
           <p className="text-muted-foreground">
-            Sugerencias de ajustes a nivel servidor en Plesk
+            Gestión de usuarios y configuración del servidor en Plesk
           </p>
         </div>
 
+        <Card className="bg-card border-border">
+          <CardHeader>
+            <CardTitle className="flex items-center justify-between text-base">
+              <span className="flex items-center gap-2">
+                <Users className="h-4 w-4 text-primary" />
+                Usuarios del servidor
+              </span>
+              <div className="flex gap-2">
+                {createCustomerUrl && (
+                  <Button variant="default" size="sm" asChild>
+                    <a
+                      href={createCustomerUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="gap-2"
+                    >
+                      <UserPlus className="h-4 w-4" />
+                      Crear usuario
+                    </a>
+                  </Button>
+                )}
+                {customerListUrl && (
+                  <Button variant="outline" size="sm" asChild>
+                    <a
+                      href={customerListUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="gap-2"
+                    >
+                      <ExternalLink className="h-4 w-4" />
+                      Gestionar en Plesk
+                    </a>
+                  </Button>
+                )}
+              </div>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              </div>
+            ) : error ? (
+              <p className="text-sm text-destructive">
+                No se pudieron cargar los usuarios. Verifica la conexión a Plesk.
+              </p>
+            ) : !clients?.length ? (
+              <p className="text-sm text-muted-foreground">
+                No hay usuarios registrados o la API de clientes no está disponible.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="text-left py-3 px-2 font-medium">Usuario</th>
+                      <th className="text-left py-3 px-2 font-medium">Nombre</th>
+                      <th className="text-left py-3 px-2 font-medium">Tipo</th>
+                      <th className="text-left py-3 px-2 font-medium">Email</th>
+                      <th className="text-right py-3 px-2 font-medium">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {clients.map((c) => {
+                      const type = (c.type || c.role || 'customer')?.toLowerCase();
+                      const Icon =
+                        type === 'admin' || type === 'administrator'
+                          ? Shield
+                          : type === 'reseller'
+                            ? UserCog
+                            : UserCheck;
+                      const editUrl =
+                        pleskPanelBase && c.id
+                          ? `${pleskPanelBase}/admin/customer/overview/id/${c.id}`
+                          : null;
+                      return (
+                        <tr key={c.id} className="border-b border-border/50 hover:bg-muted/30">
+                          <td className="py-3 px-2 font-medium">{c.login || '—'}</td>
+                          <td className="py-3 px-2">{c.name || '—'}</td>
+                          <td className="py-3 px-2">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Icon className="h-3.5 w-3.5 text-muted-foreground" />
+                              {typeLabels[type] || type}
+                            </span>
+                          </td>
+                          <td className="py-3 px-2 text-muted-foreground">
+                            {c.email || '—'}
+                          </td>
+                          <td className="py-3 px-2 text-right">
+                            {editUrl && (
+                              <Button variant="ghost" size="sm" asChild className="h-8">
+                                <a
+                                  href={editUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title="Editar en Plesk"
+                                >
+                                  <ExternalLink className="h-4 w-4" />
+                                </a>
+                              </Button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
         <p className="text-sm text-muted-foreground">
-          Estas opciones se gestionan desde el panel de Plesk. Accede a{' '}
-          <strong>Herramientas y configuración</strong> para modificar la configuración del servidor.
+          La creación, edición y eliminación de usuarios se realiza desde el panel de Plesk.
+          Usa los enlaces anteriores para acceder a la gestión completa.
         </p>
 
-        <div className="grid gap-4 md:grid-cols-2">
-          {serverSettings.map(({ icon: Icon, title, panelPath, docUrl, items }) => (
-            <Card key={title} className="bg-card border-border">
-              <CardHeader className="pb-2">
-                <CardTitle className="flex items-center justify-between text-base">
-                  <span className="flex items-center gap-2">
-                    <Icon className="h-4 w-4 text-primary" />
-                    {title}
-                  </span>
-                  <div className="flex gap-1">
-                    {pleskPanelBase && (
+        <div>
+          <h2 className="text-lg font-semibold text-foreground mb-4">Configuración del servidor</h2>
+          <p className="text-sm text-muted-foreground mb-4">
+            Sugerencias de ajustes a nivel servidor en Plesk. Accede a{' '}
+            <strong>Herramientas y configuración</strong> para modificar la configuración.
+          </p>
+          <div className="grid gap-4 md:grid-cols-2">
+            {serverSettings.map(({ icon: Icon, title, panelPath, docUrl, items }) => (
+              <Card key={title} className="bg-card border-border">
+                <CardHeader className="pb-2">
+                  <CardTitle className="flex items-center justify-between text-base">
+                    <span className="flex items-center gap-2">
+                      <Icon className="h-4 w-4 text-primary" />
+                      {title}
+                    </span>
+                    <div className="flex gap-1">
+                      {pleskPanelBase && (
+                        <Button variant="ghost" size="sm" asChild className="h-7 px-2 text-xs">
+                          <a href={`${pleskPanelBase}${panelPath}`} target="_blank" rel="noopener noreferrer" title="Abrir en Plesk">
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </Button>
+                      )}
                       <Button variant="ghost" size="sm" asChild className="h-7 px-2 text-xs">
-                        <a href={`${pleskPanelBase}${panelPath}`} target="_blank" rel="noopener noreferrer" title="Abrir en Plesk">
-                          <ExternalLink className="h-3 w-3" />
+                        <a href={docUrl} target="_blank" rel="noopener noreferrer" title="Documentación">
+                          Doc
                         </a>
                       </Button>
-                    )}
-                    <Button variant="ghost" size="sm" asChild className="h-7 px-2 text-xs">
-                      <a href={docUrl} target="_blank" rel="noopener noreferrer" title="Documentación">
-                        Doc
-                      </a>
-                    </Button>
-                  </div>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ul className="space-y-2 text-sm text-muted-foreground">
-                  {items.map((item) => (
-                    <li key={item.label} className="flex items-start gap-2">
-                      <span className="text-primary mt-0.5">•</span>
-                      <span className="flex-1">
-                        {pleskPanelBase ? (
+                    </div>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <ul className="space-y-2 text-sm text-muted-foreground">
+                    {items.map((item) => (
+                      <li key={item.label} className="flex items-start gap-2">
+                        <span className="text-primary mt-0.5">•</span>
+                        <span className="flex-1">
+                          {pleskPanelBase ? (
+                            <a
+                              href={`${pleskPanelBase}${item.path}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-foreground hover:text-primary hover:underline"
+                            >
+                              {item.label}
+                            </a>
+                          ) : (
+                            item.label
+                          )}
+                          {' · '}
                           <a
-                            href={`${pleskPanelBase}${item.path}`}
+                            href={item.doc}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-foreground hover:text-primary hover:underline"
+                            className="text-xs text-muted-foreground hover:text-primary"
                           >
-                            {item.label}
+                            doc
                           </a>
-                        ) : (
-                          item.label
-                        )}
-                        {' · '}
-                        <a
-                          href={item.doc}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-xs text-muted-foreground hover:text-primary"
-                        >
-                          doc
-                        </a>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
-          ))}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
         </div>
       </div>
     </DashboardLayout>

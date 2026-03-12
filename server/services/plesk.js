@@ -50,6 +50,7 @@ function toArray(data) {
   if (data?._embedded?.items) return data._embedded.items;
   if (data?.objects) return data.objects;
   if (data?.domains) return data.domains;
+  if (data?.clients) return data.clients;
   return [];
 }
 
@@ -84,4 +85,50 @@ export async function getServerIps() {
   } catch {
     return [];
   }
+}
+
+/** Lista clientes/usuarios de Plesk (admins, resellers, customers). Devuelve [] si falla. */
+export async function getClients() {
+  try {
+    const data = await pleskFetch('/api/v2/clients');
+    return toArray(data);
+  } catch {
+    return [];
+  }
+}
+
+/** Obtiene el usuario administrador actual (desde Plesk o fallback a PLESK_USER) */
+export async function getAdminUser() {
+  const pleskUser = process.env.PLESK_USER || '';
+  const fallback = {
+    login: pleskUser || 'admin',
+    name: pleskUser || 'Administrador',
+    email: null,
+    type: 'admin',
+    company: null,
+  };
+
+  try {
+    const clients = await getClients();
+    if (!Array.isArray(clients) || clients.length === 0) return fallback;
+
+    const admin = clients.find(
+      (c) =>
+        (c.type === 'admin' || c.type === 'administrator' || c.role === 'admin') ||
+        (c.login && pleskUser && String(c.login).toLowerCase() === String(pleskUser).toLowerCase())
+    );
+    if (admin) {
+      return {
+        id: admin.id,
+        login: admin.login || admin.name || pleskUser,
+        name: admin.name || admin.login || pleskUser,
+        email: admin.email || null,
+        type: admin.type || admin.role || 'admin',
+        company: admin.company || null,
+      };
+    }
+  } catch {
+    /* fallback */
+  }
+  return fallback;
 }
