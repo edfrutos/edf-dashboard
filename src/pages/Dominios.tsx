@@ -7,12 +7,56 @@ import { useDomains, useForceMockData } from '@/api/queries';
 import { LayoutGrid, List, Loader2, Search } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useState, useMemo, useEffect } from 'react';
+import type { Domain, DomainStatus, SSLStatus } from '@/types/domain';
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationNext,
+  PaginationPrevious,
+} from '@/components/ui/pagination';
+
+const PAGE_SIZE = 20;
+
+const FILTER_ESTADO: { value: 'all' | DomainStatus; label: string }[] = [
+  { value: 'all', label: 'Todos los estados' },
+  { value: 'active', label: 'Activo' },
+  { value: 'inactive', label: 'Inactivo' },
+  { value: 'expired', label: 'Expirado' },
+  { value: 'pending', label: 'Pendiente' },
+];
+
+const FILTER_SSL: { value: 'all' | SSLStatus; label: string }[] = [
+  { value: 'all', label: 'Todos los SSL' },
+  { value: 'valid', label: 'Certificado válido' },
+  { value: 'expiring', label: 'Próximo a vencer' },
+  { value: 'expired', label: 'Certificado vencido' },
+  { value: 'none', label: 'Sin certificado' },
+];
+
+const FILTER_SUBDOMINIOS: { value: 'all' | 'subdomain' | 'main'; label: string }[] = [
+  { value: 'all', label: 'Todos' },
+  { value: 'subdomain', label: 'Solo subdominios' },
+  { value: 'main', label: 'Solo principales' },
+];
 
 export default function Dominios() {
   const [searchParams, setSearchParams] = useSearchParams();
   const qFromUrl = searchParams.get('q') ?? '';
   const [search, setSearch] = useState(qFromUrl);
+  const [filterEstado, setFilterEstado] = useState<'all' | DomainStatus>('all');
+  const [filterSSL, setFilterSSL] = useState<'all' | SSLStatus>('all');
+  const [filterSubdominios, setFilterSubdominios] = useState<'all' | 'subdomain' | 'main'>('all');
+  const [page, setPage] = useState(1);
 
   const forceMock = useForceMockData();
   const { data: domains, isLoading: domainsLoading, isError: domainsError, error: domainsErrorObj } = useDomains();
@@ -48,15 +92,45 @@ export default function Dominios() {
   }, [rawDomains]);
 
   const displayDomains = useMemo(() => {
-    if (!search.trim()) return allDomains;
-    const q = search.trim().toLowerCase();
-    return allDomains.filter(
-      (d) =>
-        d.name?.toLowerCase().includes(q) ||
-        String(d.ip).toLowerCase().includes(q) ||
-        d.id?.toLowerCase().includes(q)
-    );
-  }, [allDomains, search]);
+    let list = allDomains;
+
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      list = list.filter(
+        (d) =>
+          d.name?.toLowerCase().includes(q) ||
+          String(d.ip).toLowerCase().includes(q) ||
+          d.id?.toLowerCase().includes(q)
+      );
+    }
+
+    if (filterEstado !== 'all') {
+      list = list.filter((d) => d.status === filterEstado);
+    }
+    if (filterSSL !== 'all') {
+      list = list.filter((d) => d.sslStatus === filterSSL);
+    }
+    if (filterSubdominios === 'subdomain') {
+      list = list.filter((d) => d.isSubdomain === true);
+    } else if (filterSubdominios === 'main') {
+      list = list.filter((d) => !d.isSubdomain);
+    }
+
+    return list;
+  }, [allDomains, search, filterEstado, filterSSL, filterSubdominios]);
+
+  const totalPages = Math.max(1, Math.ceil(displayDomains.length / PAGE_SIZE));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const paginatedDomains = useMemo(
+    () => displayDomains.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [displayDomains, safePage]
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [displayDomains.length, filterEstado, filterSSL, filterSubdominios, search]);
+
+  const hasActiveFilters = filterEstado !== 'all' || filterSSL !== 'all' || filterSubdominios !== 'all';
 
   return (
     <DashboardLayout>
@@ -83,19 +157,53 @@ export default function Dominios() {
           </div>
         </div>
 
-        {/* Search + View Toggle */}
-        <div className="flex flex-col sm:flex-row gap-4 sm:items-center sm:justify-between">
-          <div className="relative flex-1 max-w-sm">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              type="search"
-              placeholder="Buscar dominio..."
-              value={search}
-              onChange={(e) => handleSearchChange(e.target.value)}
-              className="pl-9 bg-secondary/50"
-            />
-          </div>
-          <Tabs defaultValue="cards" className="w-full sm:w-auto">
+        {/* Search + Filters + View Toggle */}
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap gap-4 sm:items-center sm:justify-between">
+            <div className="relative flex-1 min-w-[200px] max-w-sm">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                type="search"
+                placeholder="Buscar dominio..."
+                aria-label="Buscar dominio"
+                value={search}
+                onChange={(e) => handleSearchChange(e.target.value)}
+                className="pl-9 bg-secondary/50"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <Select value={filterEstado} onValueChange={(v) => setFilterEstado(v as 'all' | DomainStatus)}>
+                <SelectTrigger className="w-[160px] h-9 bg-secondary/50">
+                  <SelectValue placeholder="Estado" />
+                </SelectTrigger>
+                <SelectContent>
+                  {FILTER_ESTADO.map((f) => (
+                    <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select value={filterSSL} onValueChange={(v) => setFilterSSL(v as 'all' | SSLStatus)}>
+                <SelectTrigger className="w-[160px] h-9 bg-secondary/50">
+                  <SelectValue placeholder="SSL" />
+                </SelectTrigger>
+                <SelectContent>
+                  {FILTER_SSL.map((f) => (
+                    <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select value={filterSubdominios} onValueChange={(v) => setFilterSubdominios(v as 'all' | 'subdomain' | 'main')}>
+                <SelectTrigger className="w-[140px] h-9 bg-secondary/50">
+                  <SelectValue placeholder="Tipo" />
+                </SelectTrigger>
+                <SelectContent>
+                  {FILTER_SUBDOMINIOS.map((f) => (
+                    <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <Tabs defaultValue="cards" className="w-full sm:w-auto">
             <TabsList className="bg-secondary w-full sm:w-auto">
               <TabsTrigger value="cards" className="gap-1.5 flex-1 sm:flex-initial data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
                 <LayoutGrid className="h-4 w-4" />
@@ -114,13 +222,56 @@ export default function Dominios() {
                 </div>
               ) : displayDomains.length === 0 ? (
                 <div className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground">
-                  {search ? 'No hay dominios que coincidan con la búsqueda.' : 'No hay dominios.'}
+                  {search || hasActiveFilters ? 'No hay dominios que coincidan con la búsqueda o filtros.' : 'No hay dominios.'}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                  {displayDomains.map((domain) => (
-                    <DomainCard key={domain.id} domain={domain} />
-                  ))}
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                    {paginatedDomains.map((domain) => (
+                      <DomainCard key={domain.id} domain={domain} />
+                    ))}
+                  </div>
+                  {totalPages > 1 && (
+                    <Pagination>
+                      <PaginationContent>
+                        <PaginationItem>
+                          <PaginationPrevious
+                            href="#"
+                            onClick={(e) => { e.preventDefault(); setPage((p) => Math.max(1, p - 1)); }}
+                            className={safePage <= 1 ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                          />
+                        </PaginationItem>
+                        {Array.from({ length: totalPages }, (_, i) => i + 1)
+                          .filter((p) => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
+                          .map((p, idx, arr) => (
+                            <span key={p} className="flex items-center gap-1">
+                              {idx > 0 && arr[idx - 1] !== p - 1 && (
+                                <PaginationItem>
+                                  <span className="px-2 text-muted-foreground">…</span>
+                                </PaginationItem>
+                              )}
+                              <PaginationItem>
+                                <Button
+                                  variant={safePage === p ? 'outline' : 'ghost'}
+                                  size="icon"
+                                  className="h-9 w-9"
+                                  onClick={() => setPage(p)}
+                                >
+                                  {p}
+                                </Button>
+                              </PaginationItem>
+                            </span>
+                          ))}
+                        <PaginationItem>
+                          <PaginationNext
+                            href="#"
+                            onClick={(e) => { e.preventDefault(); setPage((p) => Math.min(totalPages, p + 1)); }}
+                            className={safePage >= totalPages ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                          />
+                        </PaginationItem>
+                      </PaginationContent>
+                    </Pagination>
+                  )}
                 </div>
               )}
             </TabsContent>
@@ -132,21 +283,67 @@ export default function Dominios() {
                 </div>
               ) : displayDomains.length === 0 ? (
                 <div className="rounded-lg border border-border bg-card p-12 text-center text-muted-foreground">
-                  {search ? 'No hay dominios que coincidan con la búsqueda.' : 'No hay dominios.'}
+                  {search || hasActiveFilters ? 'No hay dominios que coincidan con la búsqueda o filtros.' : 'No hay dominios.'}
                 </div>
               ) : (
-                <DomainsTable domains={displayDomains} />
+                <div className="space-y-4">
+                  <DomainsTable domains={paginatedDomains} />
+                  {totalPages > 1 && (
+                    <Pagination>
+                      <PaginationContent>
+                        <PaginationItem>
+                          <PaginationPrevious
+                            href="#"
+                            onClick={(e) => { e.preventDefault(); setPage((p) => Math.max(1, p - 1)); }}
+                            className={safePage <= 1 ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                          />
+                        </PaginationItem>
+                        {Array.from({ length: totalPages }, (_, i) => i + 1)
+                          .filter((p) => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
+                          .map((p, idx, arr) => (
+                            <span key={p} className="flex items-center gap-1">
+                              {idx > 0 && arr[idx - 1] !== p - 1 && (
+                                <PaginationItem>
+                                  <span className="px-2 text-muted-foreground">…</span>
+                                </PaginationItem>
+                              )}
+                              <PaginationItem>
+                                <Button
+                                  variant={safePage === p ? 'outline' : 'ghost'}
+                                  size="icon"
+                                  className="h-9 w-9"
+                                  onClick={() => setPage(p)}
+                                >
+                                  {p}
+                                </Button>
+                              </PaginationItem>
+                            </span>
+                          ))}
+                        <PaginationItem>
+                          <PaginationNext
+                            href="#"
+                            onClick={(e) => { e.preventDefault(); setPage((p) => Math.min(totalPages, p + 1)); }}
+                            className={safePage >= totalPages ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                          />
+                        </PaginationItem>
+                      </PaginationContent>
+                    </Pagination>
+                  )}
+                </div>
               )}
             </TabsContent>
           </Tabs>
+          </div>
         </div>
 
         {/* Results count */}
         {!domainsLoading && displayDomains.length > 0 && (
           <p className="text-sm text-muted-foreground">
-            {search
-              ? `${displayDomains.length} de ${allDomains.length} dominios`
-              : `${displayDomains.length} dominios`}
+            {totalPages > 1
+              ? `Mostrando ${(safePage - 1) * PAGE_SIZE + 1}-${Math.min(safePage * PAGE_SIZE, displayDomains.length)} de ${displayDomains.length} dominios`
+              : search || hasActiveFilters
+                ? `${displayDomains.length} de ${allDomains.length} dominios`
+                : `${displayDomains.length} dominios`}
           </p>
         )}
       </div>

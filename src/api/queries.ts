@@ -1,6 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from './client';
 
+/** Intervalo de refresco automático para datos en vivo (30 s). */
+const REFRESH_INTERVAL = 30 * 1000;
+
 export function useForceMockData() {
   return typeof window !== 'undefined' && sessionStorage.getItem('useMockData') === 'true';
 }
@@ -11,6 +14,7 @@ export function useDomains() {
     queryKey: ['domains', forceMock],
     queryFn: api.getDomains,
     staleTime: 60 * 1000,
+    refetchInterval: forceMock ? false : REFRESH_INTERVAL,
     enabled: !forceMock,
     retry: (failureCount, error) => failureCount < 2 && !String(error?.message).includes('401'),
   });
@@ -30,6 +34,7 @@ export function useServerStats() {
     queryKey: ['server', forceMock],
     queryFn: api.getServer,
     staleTime: 60 * 1000,
+    refetchInterval: forceMock ? false : REFRESH_INTERVAL,
     enabled: !forceMock,
     retry: (failureCount, error) => failureCount < 2 && !String(error?.message).includes('401'),
   });
@@ -52,6 +57,7 @@ export function useClients() {
     queryKey: ['clients', forceMock],
     queryFn: api.getClients,
     staleTime: 60 * 1000,
+    refetchInterval: forceMock ? false : REFRESH_INTERVAL,
     enabled: !forceMock,
     retry: (failureCount, error) => failureCount < 2 && !String(error?.message).includes('401'),
   });

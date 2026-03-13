@@ -50,8 +50,8 @@ const serverSettings = [
     panelPath: '/cp/server/mail/settings',
     docUrl: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/mail/',
     items: [
-      { label: 'Correo (en general)', path: '/cp/server/mail/settings', doc: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/mail/' },
-      { label: 'Límites de envío (antispam)', path: '/cp/server/mail/settings', doc: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/mail/anti-spam-tool.65289' },
+      { label: 'Email Security', path: '/modules/email-security/index.php/', doc: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/mail/' },
+      { label: 'Límites de envío (antispam)', path: '/cp/server/spam-filter/settings', doc: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/mail/anti-spam-tool.65289' },
       { label: 'Configuración SMTP/relay', path: '/cp/server/mail/settings', doc: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/mail/mail-server-settings.65288' },
     ],
   },
@@ -74,7 +74,7 @@ const serverSettings = [
     items: [
       { label: 'Tareas programadas (en general)', path: '/admin/scheduler/tasks-list', doc: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/server-administration/scheduling-tasks.64993' },
       { label: 'Cron jobs del servidor', path: '/admin/scheduler/tasks-list', doc: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/server-administration/scheduling-tasks.64993' },
-      { label: 'Renovación automática de certificados', path: '/admin/scheduler/tasks-list', doc: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/website-management/ssl-tls-certificates/obtaining-and-installing-free-ssl-tls-certificates-with-lets-encrypt.73378' },
+      { label: 'Renovación automática de certificados', path: '/admin/ssl-certificate/list', doc: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/website-management/ssl-tls-certificates/obtaining-and-installing-free-ssl-tls-certificates-with-lets-encrypt.73378' },
     ],
   },
   {
