@@ -22,6 +22,8 @@ export interface Domain {
 
 export interface ServerStats {
   cpuUsage: number;
+  /** Indica si el valor proviene de Plesk directo (exact) o de estimación por load average (estimated) */
+  cpuUsageNote?: 'exact' | 'estimated';
   ramUsage: number;
   ramTotal: number;
   diskUsage: number;

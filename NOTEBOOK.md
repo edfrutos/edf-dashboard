@@ -62,7 +62,8 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 
 ### 2.3 Integración Plesk
 
-- [x] Variables de entorno: `PLESK_URL`, `PLESK_API_KEY`, `PLESK_INSECURE_SKIP_TLS`, `PLESK_USER`, `PLESK_PASSWORD` (opcionales, para XML API), `PLESK_CPU_CORES` (núcleos para cálculo CPU correcto)
+- [x] Variables de entorno: `PLESK_URL`, `PLESK_API_KEY`, `PLESK_INSECURE_SKIP_TLS`, `PLESK_USER`, `PLESK_PASSWORD` (opcionales, para XML API), `PLESK_CPU_CORES` (núcleos para load average), `DEBUG_PLESK_CPU=1` (depuración CPU)
+- [x] CPU: heurística l1 (% vs load average): l1>100 → load×100; decimales en (0.1,20) → load average. API devuelve `cpuUsageNote` (exact/estimated). Tooltip en barra CPU según origen
 - [x] Normalización de IPs en backend y frontend (objetos → strings)
 - [x] Fallback a datos mock cuando la API falla o no está configurada
 
@@ -103,11 +104,11 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 
 ### 3.4 Mejoras sugeridas
 
-- [ ] **Refresco automático**: Polling o WebSocket para actualizar datos sin recargar
-- [ ] **Filtros en tabla**: Por estado, SSL, subdominios
-- [ ] **Ordenación**: En tabla de dominios
-- [ ] **Paginación**: Si hay muchos dominios
-- [ ] **Tests E2E**: Pruebas de integración con API mock
+- [x] **Refresco automático**: Polling cada 30 s en dominios, servidor y clientes (TanStack Query refetchInterval)
+- [x] **Filtros en tabla**: Por estado, SSL, subdominios (Select en Dominios)
+- [x] **Ordenación**: En tabla de dominios (cabeceras clicables en DomainsTable)
+- [x] **Paginación**: 20 por página en tarjetas y tabla, controles prev/next y números
+- [x] **Tests E2E**: Playwright con API mock (intercept route), app.spec + dominios.spec
 - [ ] **Variables de entorno**: Documentar `VITE_API_URL` si se usa API en otro puerto
 
 ### 3.5 Seguridad y despliegue
@@ -132,6 +133,10 @@ curl http://localhost:3002/api/plesk-test
 
 # Build producción
 npm run build
+
+# Tests E2E (Playwright, API mock). Primera vez: npx playwright install
+npm run test:e2e
+npm run test:e2e:ui   # Con interfaz
 ```
 
 ---
@@ -193,7 +198,7 @@ edf-dashboard/
 | — | Configurar: subdominios type=domain; dominios principales type=site (edefrutos.me, multisitio) |
 | — | Estadísticas reales: XML API con PLESK_USER/PLESK_PASSWORD — server.get_stat (CPU, RAM, disco, uptime), webspace.get (disco, tráfico por dominio) |
 | — | Hostname dinámico en sidebar desde /api/server |
-| — | Corrección CPU: l1 es load average (1=100% 1 núcleo). Fórmula (load/cores)*100, PLESK_CPU_CORES en .env |
+| — | Corrección CPU: según docs Plesk, l1 ya viene en % (0-100). Uso directo + cap 100 en pleskXml y server route |
 | — | Página /servidor: vista detallada del estado del servidor |
 | — | Búsqueda Header: navega a /dominios?q=; Dominios sincroniza búsqueda con URL |
 | — | Terminal SSH: botón shell abre diálogo con comando `ssh root@host` y copiar (host desde PLESK_URL) |
@@ -210,6 +215,13 @@ edf-dashboard/
 | — | Configuración: sección servidor restaurada (Seguridad, BD, Correo, Backups, Tareas, DNS, API) |
 | — | Seguridad: Imunify 360 en lugar de "Seguridad (en general)" |
 | — | DNS y red: Monitoring en lugar de "Servidores DNS (en general)" |
+| — | Refresco automático: polling 30 s en useDomains, useServerStats, useClients |
+| — | Filtros en Dominios: estado, SSL, subdominios (Select); ordenación en tabla (cabeceras clicables) |
+| — | Tests E2E: Playwright, e2e/fixtures/api-mock.ts, app.spec (navegación), dominios.spec (lista, búsqueda, vista) |
+| — | Paginación: 20 por página, controles prev/next, números de página, "Mostrando X-Y de Z dominios" |
+| — | Accesibilidad: enlace Saltar al contenido (DashboardLayout), lang="es" (index.html), aria-label en búsquedas (Header, Dominios) |
+| — | CPU mejorada: detección automática load average vs % (l1>100, decimales en 0.1–20), `PLESK_CPU_CORES` en .env, `cpuUsageNote` (exact/estimated), tooltip en ServerStatus |
+| — | Auditoría web: AUDITORIA-WEB.md; corrección MD060 tablas markdown |
 
 ---
 
@@ -223,4 +235,4 @@ edf-dashboard/
 
 ### Última actualización
 
-Marzo 2026
+Marzo 2026 — CPU: detección load average vs %, PLESK_CPU_CORES, cpuUsageNote y tooltip. Auditoría web (AUDITORIA-WEB.md). Lint markdown tablas.

@@ -82,12 +82,45 @@ export async function getServerStatistics() {
     diskUsed += parseInt(d.used, 10) || 0;
   }
 
-  // CPU: según docs Plesk, l1/l5/l15 ya vienen en % (0-100). Usar directamente.
-  const load1 = parseFloat(load.l1, 10) || 0;
-  const cpuUsage = Math.min(100, Math.max(0, Math.round(load1)));
+  // CPU: Según la doc Plesk, l1 es % (0-100). Algunos entornos devuelven load average
+  // o valores anómalos (>100). Si PLESK_CPU_CORES está definido → usamos (l1/cores)*100.
+  // Si l1 > 100 → asumir load*100 (ej. 398 → realLoad 3.98).
+  // Si l1 tiene decimales y está en (0.1, 20) → probable load average; usar cores o fallback 4.
+  const rawL1 = load.l1;
+  const load1 =
+    typeof rawL1 === 'number' ? rawL1 : parseFloat(rawL1?.['#text'] ?? rawL1 ?? '0') || 0;
+
+  const numCores = parseInt(process.env.PLESK_CPU_CORES, 10) || 0;
+  let cpuUsage;
+  /** 'exact' | 'estimated' - para que la UI indique si el valor puede ser aproximado */
+  let cpuUsageNote = 'exact';
+
+  if (numCores > 0) {
+    // PLESK_CPU_CORES configurado: (l1/cores)*100
+    cpuUsage = Math.min(100, Math.max(0, Math.round((load1 / numCores) * 100)));
+  } else if (load1 > 100) {
+    // Valor anómalo (ej. 398): realLoad = load1/100. Sin cores → fallback 4 núcleos
+    const realLoad = load1 / 100;
+    const fallbackCores = 4;
+    cpuUsage = Math.min(100, Math.max(0, Math.round((realLoad / fallbackCores) * 100)));
+    cpuUsageNote = 'estimated';
+  } else if (load1 > 0 && load1 < 20 && load1 % 1 !== 0) {
+    // Tiene decimales (ej. 3.98) → probable load average, no %
+    const fallbackCores = 4;
+    cpuUsage = Math.min(100, Math.max(0, Math.round((load1 / fallbackCores) * 100)));
+    cpuUsageNote = 'estimated';
+  } else {
+    // Asumir % directo (comportamiento estándar Plesk)
+    cpuUsage = Math.min(100, Math.max(0, Math.round(load1)));
+  }
+
+  if (process.env.DEBUG_PLESK_CPU === '1') {
+    console.log('[pleskXml] CPU raw:', { load_avg: load, load1, numCores, cpuUsage, cpuUsageNote });
+  }
 
   return {
     cpuUsage,
+    cpuUsageNote,
     ramUsage: Math.round(ramUsed / (1024 * 1024 * 1024) * 100) / 100,
     ramTotal: Math.round(ramTotal / (1024 * 1024 * 1024) * 100) / 100,
     diskUsage: Math.round(diskUsed / (1024 * 1024 * 1024) * 100) / 100,

@@ -1,7 +1,8 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { ServerStats } from '@/types/domain';
-import { Cpu, HardDrive, MemoryStick, Server, Clock, Terminal } from 'lucide-react';
+import { Cpu, HardDrive, MemoryStick, Server, Clock, Terminal, Info } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface ServerStatusProps {
@@ -13,13 +14,15 @@ function UsageBar({
   value, 
   max, 
   unit,
-  icon: Icon 
+  icon: Icon,
+  tooltip 
 }: { 
   label: string; 
   value: number; 
   max: number; 
   unit: string;
   icon: React.ElementType;
+  tooltip?: string;
 }) {
   const percentage = max > 0 ? (value / max) * 100 : 0;
   const isWarning = percentage > 70;
@@ -31,6 +34,16 @@ function UsageBar({
         <div className="flex items-center gap-2">
           <Icon className="h-4 w-4 text-muted-foreground" />
           <span className="text-muted-foreground">{label}</span>
+          {tooltip && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Info className="h-3.5 w-3.5 text-muted-foreground cursor-help" aria-label="Más información" />
+              </TooltipTrigger>
+              <TooltipContent side="top" className="max-w-xs">
+                {tooltip}
+              </TooltipContent>
+            </Tooltip>
+          )}
         </div>
         <span className={cn(
           'font-mono font-medium',
@@ -90,6 +103,9 @@ export function ServerStatus({ stats }: ServerStatusProps) {
             max={100} 
             unit="%" 
             icon={Cpu}
+            tooltip={stats.cpuUsageNote === 'estimated'
+              ? 'Valor estimado: Plesk devolvió load average o formato no estándar. Para mayor precisión, define PLESK_CPU_CORES en el .env del servidor (ej: nproc en SSH).'
+              : 'Porcentaje de uso de CPU según la API XML de Plesk (último minuto).'}
           />
           <UsageBar 
             label="RAM" 

@@ -21,9 +21,11 @@ function mapPleskServerToDashboard(pleskData, xmlStats = null) {
 
   const rawCpu = xmlStats?.cpuUsage ?? DEFAULT_STATS.cpuUsage;
   const cpuUsage = typeof rawCpu === 'number' ? Math.min(100, Math.max(0, rawCpu)) : DEFAULT_STATS.cpuUsage;
+  const cpuUsageNote = xmlStats?.cpuUsageNote || 'exact';
 
   return {
     cpuUsage,
+    cpuUsageNote,
     ramUsage: xmlStats?.ramUsage ?? DEFAULT_STATS.ramUsage,
     ramTotal: xmlStats?.ramTotal ?? DEFAULT_STATS.ramTotal,
     diskUsage: xmlStats?.diskUsage ?? DEFAULT_STATS.diskUsage,

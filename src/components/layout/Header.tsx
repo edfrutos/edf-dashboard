@@ -53,6 +53,7 @@ export function Header() {
         <Input
           type="search"
           placeholder="Buscar dominios..."
+          aria-label="Buscar dominios"
           className="pl-10 bg-secondary border-border"
           value={searchValue}
           onChange={(e) => setSearchValue(e.target.value)}
