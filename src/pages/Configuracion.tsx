@@ -85,7 +85,7 @@ const serverSettings = [
     items: [
       { label: 'Monitoring', path: '/modules/monitoring/index.php/cloud/main?context=extNavButton_monitoring_1', doc: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/dns/dns-server-settings.65295' },
       { label: 'Configuración de IPv6', path: '/cp/dns/records', doc: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/server-administration/ip-addresses.65252' },
-      { label: 'Límites de ancho de banda por plan', path: '/cp/dns/records', doc: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/customers-and-resellers/service-plans.65299' },
+      { label: 'Límites de ancho de banda por plan', path: '/admin/customer-service-plan/list?context=service-plans', doc: 'https://docs.plesk.com/en-US/obsidian/administrator-guide/customers-and-resellers/service-plans.65299' },
     ],
   },
   {
