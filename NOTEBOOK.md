@@ -176,8 +176,14 @@ edf-dashboard/
 │   │   └── NotFound.tsx
 │   └── types/
 │       └── domain.ts      # Domain, ServerStats
+├── e2e/
+│   ├── fixtures/api-mock.ts   # Mocks API para tests
+│   ├── app.spec.ts            # Tests navegación
+│   └── dominios.spec.ts       # Tests lista, búsqueda, vista
+├── playwright.config.ts   # Config Playwright
 ├── .env                   # PLESK_URL, PLESK_API_KEY, PORT, etc.
 ├── README.md
+├── AUDITORIA-WEB.md       # Auditoría calidad web
 └── NOTEBOOK.md            # Este archivo
 ```
 
@@ -222,6 +228,7 @@ edf-dashboard/
 | — | Accesibilidad: enlace Saltar al contenido (DashboardLayout), lang="es" (index.html), aria-label en búsquedas (Header, Dominios) |
 | — | CPU mejorada: detección automática load average vs % (l1>100, decimales en 0.1–20), `PLESK_CPU_CORES` en .env, `cpuUsageNote` (exact/estimated), tooltip en ServerStatus |
 | — | Auditoría web: AUDITORIA-WEB.md; corrección MD060 tablas markdown |
+| — | .gitignore: playwright-report/, test-results/; dejar de rastrear reportes generados por Playwright |
 
 ---
 
@@ -235,4 +242,4 @@ edf-dashboard/
 
 ### Última actualización
 
-Marzo 2026 — CPU: detección load average vs %, PLESK_CPU_CORES, cpuUsageNote y tooltip. Auditoría web (AUDITORIA-WEB.md). Lint markdown tablas.
+Marzo 2026 — CPU mejorada, auditoría web, accesibilidad. Tests E2E (Playwright). .gitignore: playwright-report/, test-results/; reportes generados fuera de control de versiones.
