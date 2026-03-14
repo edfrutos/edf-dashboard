@@ -117,6 +117,27 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 - [ ] **HTTPS en producción**: Configurar certificado para el dashboard
 - [ ] **Autenticación**: Si el dashboard debe ser privado, añadir login
 
+### 3.6 Mejoras futuras sugeridas
+
+#### Prioridad alta
+
+- [ ] **Alertas SSL**: Notificaciones cuando un certificado vaya a expirar en <30 días
+- [ ] **Exportar datos**: Exportar dominios o métricas a CSV/Excel
+- [ ] **Tema claro/oscuro**: Selector de tema en lugar de solo oscuro
+
+#### Prioridad media
+
+- [ ] **Gráficas históricas**: CPU, RAM y disco en el tiempo (si hay datos históricos)
+- [ ] **Logs recientes**: Últimos accesos o errores del servidor
+- [ ] **Notificaciones reales**: Campana con alertas (SSL, dominios inactivos, etc.)
+- [ ] **CI/CD**: GitHub Actions para tests E2E y despliegue
+
+#### Prioridad baja
+
+- [ ] **Multi-servidor**: Gestionar varios Plesk desde un solo dashboard
+- [ ] **PWA**: Instalación como app y modo offline básico
+- [ ] **Dashboard personalizable**: Widgets configurables en el panel principal
+
 ---
 
 ## 4. Comandos útiles
