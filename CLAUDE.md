@@ -61,8 +61,6 @@ DEBUG_PLESK_CPU=1                 # Muestra el valor raw de l1 en consola
 PORT=4080
 ```
 
-La Supabase integration (`src/integrations/supabase/`) está presente en el código pero no se usa activamente; las variables `VITE_SUPABASE_*` son opcionales.
-
 ## Convenciones clave
 
 - **Componentes UI**: usar exclusivamente los de `src/components/ui/` (shadcn/ui). No crear primitivos nuevos si ya existen.
