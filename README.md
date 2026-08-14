@@ -68,7 +68,7 @@ Si el backend no está corriendo, el dashboard usará datos de ejemplo.
 **Probar conexión a Plesk:**
 
 ```sh
-curl http://localhost:3002/api/plesk-test
+curl http://localhost:4080/api/plesk-test
 ```
 
 Si falla, revisa PLESK_URL, PLESK_API_KEY y que la API key no tenga restricción de IP.

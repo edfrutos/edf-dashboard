@@ -13,7 +13,7 @@ Este archivo proporciona el contexto necesario para trabajar en el proyecto **ED
 ## 🏗️ Arquitectura y Estructura
 
 ### Backend (`/server`)
--   `dev-server.js`: Servidor unificado que sirve tanto la API como el frontend de Vite en el puerto **3002**.
+-   `dev-server.js`: Servidor unificado que sirve tanto la API como el frontend de Vite en el puerto **4080**.
 -   `index.js`: Servidor de solo API (puerto **3001**).
 -   `services/plesk.js`: Cliente para la API REST v2 de Plesk.
 -   `services/pleskXml.js`: Cliente para la XML API de Plesk (usado para estadísticas de CPU, RAM, Disco y Uptime).
@@ -21,7 +21,7 @@ Este archivo proporciona el contexto necesario para trabajar en el proyecto **ED
 
 ### Frontend (`/src`)
 -   `api/client.ts`: Cliente de API centralizado que utiliza `fetch`.
--   `api/queries.ts`: Hooks de React Query para fetching de datos con refresco automático (30s).
+-   `api/queries.ts`: Hooks de React Query para fetching de datos con refresco automático (5 min; un intervalo menor dispara Fail2Ban en Plesk).
 -   `components/dashboard/`: Componentes principales como `DomainsTable`, `DomainCard` y `ServerStatus`.
 -   `pages/`: Vistas de la aplicación (Panel, Dominios, SSL, Servidor, Configuración, Perfil, Ayuda).
 -   `types/domain.ts`: Definiciones de TypeScript para los modelos de datos.
@@ -34,7 +34,7 @@ Este archivo proporciona el contexto necesario para trabajar en el proyecto **ED
 
 | Comando | Descripción |
 | :--- | :--- |
-| `npm run dev` | Inicia el servidor unificado (Frontend + API) en `http://localhost:3002` |
+| `npm run dev` | Inicia el servidor unificado (Frontend + API) en `http://localhost:4080` |
 | `npm run dev:server` | Inicia solo el backend en el puerto `3001` |
 | `npm run build` | Genera el build de producción en `dist/` |
 | `npm run test` | Ejecuta tests unitarios con Vitest |
@@ -53,7 +53,7 @@ PLESK_USER=admin
 PLESK_PASSWORD=tu-password
 # Otras opciones
 PLESK_INSECURE_SKIP_TLS=1
-PORT=3002
+PORT=4080
 ```
 
 ## 📝 Convenciones de Desarrollo

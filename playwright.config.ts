@@ -13,16 +13,16 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: 'html',
   use: {
-    baseURL: 'http://localhost:3002',
+    baseURL: 'http://localhost:4080',
     trace: 'on-first-retry',
   },
   webServer: {
     command: 'npm run dev',
-    url: 'http://localhost:3002',
+    url: 'http://localhost:4080',
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,
   },
-  /* Si el puerto 3002 ya está en uso (p. ej. dev en otra terminal), los tests usarán ese servidor. */
+  /* Si el puerto 4080 ya está en uso (p. ej. dev en otra terminal), los tests usarán ese servidor. */
   projects: [
     {
       name: 'chromium',

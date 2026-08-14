@@ -11,7 +11,7 @@ Stack: React 18 + TypeScript, Vite, Tailwind CSS, shadcn/ui, TanStack Query (fro
 ## Comandos esenciales
 
 ```bash
-npm run dev          # Servidor unificado (frontend + API) en http://localhost:3002
+npm run dev          # Servidor unificado (frontend + API) en http://localhost:4080
 npm run dev:server   # Solo el backend Express en puerto 3001
 npm run build        # Build de producción en dist/
 npm run lint         # ESLint
@@ -27,7 +27,7 @@ Primera vez con Playwright: `npx playwright install` (descarga navegadores).
 
 ### Backend (`/server`)
 
-- `dev-server.js` — servidor **unificado** (ViteExpress): sirve la API Express y el frontend Vite en el mismo puerto (3002). Sin CORS, sin proxy. **Este es el proceso principal para desarrollo.**
+- `dev-server.js` — servidor **unificado** (ViteExpress): sirve la API Express y el frontend Vite en el mismo puerto (4080). Sin CORS, sin proxy. **Este es el proceso principal para desarrollo.**
 - `index.js` — solo API, puerto 3001 (uso con `dev:server`).
 - `services/plesk.js` — cliente REST v2 de Plesk (axios + API Key). Errores de TLS autofirmado, ECONNREFUSED y 401 se manejan aquí.
 - `services/pleskXml.js` — cliente XML API de Plesk. Necesario para CPU, RAM, disco y uptime (la REST v2 no expone estos datos). Requiere `PLESK_USER` + `PLESK_PASSWORD`.
@@ -36,7 +36,7 @@ Primera vez con Playwright: `npx playwright install` (descarga navegadores).
 ### Frontend (`/src`)
 
 - `api/client.ts` — cliente de API centralizado con `fetch`. La base URL es `/api` (mismo origen) o `VITE_API_URL`.
-- `api/queries.ts` — todos los hooks de React Query. Polling cada **30 segundos**. El flag `sessionStorage.useMockData=true` desactiva el fetching real y usa mock data.
+- `api/queries.ts` — todos los hooks de React Query. Polling cada **5 minutos** (un intervalo menor dispara Fail2Ban en Plesk). El flag `sessionStorage.useMockData=true` desactiva el fetching real y usa mock data.
 - `types/domain.ts` — modelos `Domain` y `ServerStats`. Fuente de verdad de tipos compartidos.
 - `data/mockData.ts` — datos de ejemplo usados como fallback cuando la API no responde.
 - `components/dashboard/` — `DomainsTable`, `DomainCard`, `ServerStatus`, `StatsCard`, `StatusBadge`.
@@ -46,7 +46,7 @@ Primera vez con Playwright: `npx playwright install` (descarga navegadores).
 ### Tests
 
 - **Unitarios** (`src/test/`): Vitest + jsdom + Testing Library. Los tests van en `src/**/*.{test,spec}.{ts,tsx}`.
-- **E2E** (`e2e/`): Playwright contra `http://localhost:3002`. Los mocks de API se definen en `e2e/fixtures/api-mock.ts`.
+- **E2E** (`e2e/`): Playwright contra `http://localhost:4080`. Los mocks de API se definen en `e2e/fixtures/api-mock.ts`.
 
 ## Variables de entorno (`.env`)
 
@@ -58,7 +58,7 @@ PLESK_PASSWORD=tu-password        # Para estadísticas vía XML API
 PLESK_INSECURE_SKIP_TLS=1         # Si Plesk usa certificado autofirmado
 PLESK_CPU_CORES=4                 # nproc del servidor (si Plesk devuelve load average)
 DEBUG_PLESK_CPU=1                 # Muestra el valor raw de l1 en consola
-PORT=3002
+PORT=4080
 ```
 
 La Supabase integration (`src/integrations/supabase/`) está presente en el código pero no se usa activamente; las variables `VITE_SUPABASE_*` son opcionales.

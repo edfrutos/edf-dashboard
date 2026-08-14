@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => ({
     },
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:3002',
+        target: 'http://127.0.0.1:4080',
         changeOrigin: true,
       },
     },

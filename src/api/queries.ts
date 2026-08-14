@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from './client';
 
-/** Intervalo de refresco automático para datos en vivo (30 s). */
-const REFRESH_INTERVAL = 30 * 1000;
+/** Intervalo de refresco automático para datos en vivo (5 min). Valor bajo dispara fail2ban en Plesk. */
+const REFRESH_INTERVAL = 5 * 60 * 1000;
 
 export function useForceMockData() {
   return typeof window !== 'undefined' && sessionStorage.getItem('useMockData') === 'true';

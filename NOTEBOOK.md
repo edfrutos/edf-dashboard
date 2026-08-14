@@ -40,7 +40,7 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 
 ### 2.2 Backend
 
-- [x] **Servidor unificado**: `dev-server.js` — Express + Vite en el mismo puerto (3002)
+- [x] **Servidor unificado**: `dev-server.js` — Express + Vite en el mismo puerto (4080)
 - [x] **Rutas API**:
   - `GET /api/domains` — Lista de dominios con detalles
   - `GET /api/domains/:id` — Detalle de un dominio
@@ -70,7 +70,7 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 ### 2.4 Documentación
 
 - [x] README con instrucciones de integración Plesk
-- [x] Comando `curl http://localhost:3002/api/plesk-test` para probar conexión
+- [x] Comando `curl http://localhost:4080/api/plesk-test` para probar conexión
 
 ---
 
@@ -104,7 +104,7 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 
 ### 3.4 Mejoras sugeridas
 
-- [x] **Refresco automático**: Polling cada 30 s en dominios, servidor y clientes (TanStack Query refetchInterval)
+- [x] **Refresco automático**: Polling cada 5 min en dominios, servidor y clientes (TanStack Query refetchInterval; un intervalo menor dispara Fail2Ban en Plesk)
 - [x] **Filtros en tabla**: Por estado, SSL, subdominios (Select en Dominios)
 - [x] **Ordenación**: En tabla de dominios (cabeceras clicables en DomainsTable)
 - [x] **Paginación**: 20 por página en tarjetas y tabla, controles prev/next y números
@@ -143,14 +143,14 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 ## 4. Comandos útiles
 
 ```sh
-# Desarrollo (frontend + API en puerto 3002)
+# Desarrollo (frontend + API en puerto 4080)
 npm run dev
 
 # Solo backend (API en puerto 3001 por defecto)
 npm run dev:server
 
 # Probar conexión Plesk
-curl http://localhost:3002/api/plesk-test
+curl http://localhost:4080/api/plesk-test
 
 # Build producción
 npm run build
@@ -250,6 +250,7 @@ edf-dashboard/
 | — | CPU mejorada: detección automática load average vs % (l1>100, decimales en 0.1–20), `PLESK_CPU_CORES` en .env, `cpuUsageNote` (exact/estimated), tooltip en ServerStatus |
 | — | Auditoría web: AUDITORIA-WEB.md; corrección MD060 tablas markdown |
 | — | .gitignore: playwright-report/, test-results/; dejar de rastrear reportes generados por Playwright |
+| — | Puerto del servidor unificado: 3002 → 4080; refresco automático: 30 s → 5 min (un intervalo menor dispara Fail2Ban en Plesk) |
 
 ---
 
