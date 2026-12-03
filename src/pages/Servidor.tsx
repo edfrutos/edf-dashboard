@@ -28,7 +28,9 @@ export default function Servidor() {
             <span title={errorObj?.message || ''}>
               {forceMock || isError
                 ? 'Usando datos de ejemplo (API no disponible)'
-                : 'Datos en vivo desde Plesk'}
+                : displayStats.metricsAvailable === false
+                  ? 'Datos parciales: Plesk no devolvió métricas de CPU, RAM ni disco'
+                  : 'Datos en vivo desde Plesk'}
             </span>
           </div>
         </div>

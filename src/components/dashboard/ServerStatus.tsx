@@ -18,15 +18,16 @@ function UsageBar({
   tooltip 
 }: { 
   label: string; 
-  value: number; 
-  max: number; 
+  value: number | null; 
+  max: number | null; 
   unit: string;
   icon: React.ElementType;
   tooltip?: string;
 }) {
-  const percentage = max > 0 ? (value / max) * 100 : 0;
-  const isWarning = percentage > 70;
-  const isCritical = percentage > 90;
+  const hasData = value !== null && max !== null && max > 0;
+  const percentage = hasData ? (value / max) * 100 : 0;
+  const isWarning = hasData && percentage > 70;
+  const isCritical = hasData && percentage > 90;
 
   return (
     <div className="space-y-2">
@@ -47,9 +48,9 @@ function UsageBar({
         </div>
         <span className={cn(
           'font-mono font-medium',
-          isCritical ? 'text-destructive' : isWarning ? 'text-warning' : 'text-foreground'
+          !hasData ? 'text-muted-foreground' : isCritical ? 'text-destructive' : isWarning ? 'text-warning' : 'text-foreground'
         )}>
-          {value}{unit} / {max}{unit}
+          {hasData ? `${value}${unit} / ${max}${unit}` : 'N/D'}
         </span>
       </div>
       <Progress 
@@ -91,7 +92,9 @@ export function ServerStatus({ stats }: ServerStatusProps) {
             <p className="text-xs text-muted-foreground flex items-center gap-1">
               <Clock className="h-3 w-3" /> Uptime
             </p>
-            <p className="font-mono text-sm text-success">{stats.uptime}</p>
+            <p className={cn('font-mono text-sm', stats.uptime ? 'text-success' : 'text-muted-foreground')}>
+              {stats.uptime || 'N/D'}
+            </p>
           </div>
         </div>
 
@@ -103,9 +106,11 @@ export function ServerStatus({ stats }: ServerStatusProps) {
             max={100} 
             unit="%" 
             icon={Cpu}
-            tooltip={stats.cpuUsageNote === 'estimated'
-              ? 'Valor estimado: Plesk devolvió load average o formato no estándar. Para mayor precisión, define PLESK_CPU_CORES en el .env del servidor (ej: nproc en SSH).'
-              : 'Porcentaje de uso de CPU según la API XML de Plesk (último minuto).'}
+            tooltip={stats.cpuUsage === null
+              ? 'Sin datos: configura PLESK_USER y PLESK_PASSWORD en el .env del servidor para obtener métricas vía XML API.'
+              : stats.cpuUsageNote === 'estimated'
+              ? 'Valor aproximado: se asumen 4 núcleos. Define PLESK_CPU_CORES en el .env del servidor (resultado de nproc por SSH).'
+              : 'Carga media del último minuto dividida entre los núcleos del servidor (PLESK_CPU_CORES), según la API XML de Plesk.'}
           />
           <UsageBar 
             label="RAM" 

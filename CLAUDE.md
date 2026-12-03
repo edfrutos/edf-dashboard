@@ -59,12 +59,16 @@ PLESK_INSECURE_SKIP_TLS=1         # Si Plesk usa certificado autofirmado
 PLESK_CPU_CORES=4                 # nproc del servidor (si Plesk devuelve load average)
 DEBUG_PLESK_CPU=1                 # Muestra el valor raw de l1 en consola
 PORT=4080
+HOST=127.0.0.1                    # Por defecto solo local; 0.0.0.0 exige credenciales
+DASHBOARD_USER=admin              # Autenticación HTTP Basic del panel (obligatoria si HOST no es local)
+DASHBOARD_PASSWORD=cambia-esto
+CORS_ORIGIN=http://localhost:4080 # Solo server/index.js
 ```
 
 ## Convenciones clave
 
 - **Componentes UI**: usar exclusivamente los de `src/components/ui/` (shadcn/ui). No crear primitivos nuevos si ya existen.
 - **Datos**: toda llamada a la API pasa por los hooks de `api/queries.ts`. No llamar `api/client.ts` directamente desde páginas.
-- **Seguridad**: las credenciales de Plesk nunca llegan al frontend; toda comunicación con Plesk pasa por el proxy del backend.
+- **Seguridad**: las credenciales de Plesk nunca llegan al frontend; toda comunicación con Plesk pasa por el proxy del backend. El acceso al proxy se controla en `server/security.js` (Basic auth + dirección de escucha); no montar rutas antes de `basicAuth()`.
 - **Modo oscuro**: la aplicación es puramente dark-mode; no añadir lógica de tema claro.
 - **Estado del proyecto**: consultar `NOTEBOOK.md` para funcionalidades implementadas y TODOs activos.

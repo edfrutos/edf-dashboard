@@ -201,7 +201,11 @@ export function DomainCard({ domain }: DomainCardProps) {
             <span className="text-muted-foreground">Ancho de banda (mes)</span>
           </div>
           <span className="font-mono text-primary">
-            {(domain.bandwidth ?? 0) > 0 ? `${domain.bandwidth} GB` : NO_DATO}
+            {(domain.bandwidth ?? 0) > 0 ? (
+              <span title={domain.sharedStats ? 'Tráfico de toda la suscripción, compartido con su dominio principal' : undefined}>
+                {domain.bandwidth} GB{domain.sharedStats && <span className="text-muted-foreground">*</span>}
+              </span>
+            ) : NO_DATO}
           </span>
         </div>
       </CardContent>

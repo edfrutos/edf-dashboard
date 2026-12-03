@@ -3,7 +3,7 @@ import { DomainCard } from '@/components/dashboard/DomainCard';
 import { StatusBadge } from '@/components/dashboard/StatusBadge';
 import { mockDomains } from '@/data/mockData';
 import { useDomains, useForceMockData, useConfig } from '@/api/queries';
-import { Shield, ShieldCheck, ShieldAlert, ShieldX, ShieldOff, LayoutGrid, List, Loader2, Search } from 'lucide-react';
+import { Shield, ShieldCheck, ShieldAlert, ShieldX, ShieldOff, ShieldQuestion, LayoutGrid, List, Loader2, Search } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
 import { useState, useMemo } from 'react';
@@ -44,6 +44,7 @@ const SSL_FILTERS: { value: SSLStatus | 'all'; label: string; icon: typeof Shiel
   { value: 'valid', label: 'Certificados válidos', icon: ShieldCheck },
   { value: 'expiring', label: 'Por vencer', icon: ShieldAlert },
   { value: 'expired', label: 'Vencidos', icon: ShieldX },
+  { value: 'untrusted', label: 'No confiables', icon: ShieldQuestion },
   { value: 'none', label: 'Sin certificado', icon: ShieldOff },
 ];
 
@@ -78,7 +79,11 @@ function SSLCertificatesTable({ domains }: SSLCertificatesTableProps) {
                   </div>
                 </TableCell>
                 <TableCell>
-                  <StatusBadge status={domain.sslStatus} type="ssl" />
+                  <StatusBadge
+                    status={domain.sslStatus}
+                    type="ssl"
+                    title={domain.sslError ? `Error de validación TLS: ${domain.sslError}` : undefined}
+                  />
                 </TableCell>
                 <TableCell className="font-mono text-sm">
                   {formatDate(domain.sslExpiry)}
@@ -103,6 +108,7 @@ function SSLCertificatesTable({ domains }: SSLCertificatesTableProps) {
                 <TableCell className="text-right">
                   {(domain.sslStatus === 'expiring' ||
                     domain.sslStatus === 'expired' ||
+                    domain.sslStatus === 'untrusted' ||
                     domain.sslStatus === 'none') && (
                     <Button
                       variant="outline"
@@ -168,6 +174,7 @@ export default function SSL() {
     valid: allDomains.filter((d) => d.sslStatus === 'valid').length,
     expiring: allDomains.filter((d) => d.sslStatus === 'expiring').length,
     expired: allDomains.filter((d) => d.sslStatus === 'expired').length,
+    untrusted: allDomains.filter((d) => d.sslStatus === 'untrusted').length,
     none: allDomains.filter((d) => d.sslStatus === 'none').length,
   }), [allDomains]);
 
@@ -197,7 +204,7 @@ export default function SSL() {
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
           <div
             className="rounded-lg border border-border bg-card p-4 cursor-pointer transition-colors hover:bg-secondary/30"
             onClick={() => setSslFilter(sslFilter === 'valid' ? 'all' : 'valid')}
@@ -227,6 +234,16 @@ export default function SSL() {
               <span className="text-sm">Vencidos</span>
             </div>
             <p className="text-2xl font-bold text-destructive">{stats.expired}</p>
+          </div>
+          <div
+            className="rounded-lg border border-border bg-card p-4 cursor-pointer transition-colors hover:bg-secondary/30"
+            onClick={() => setSslFilter(sslFilter === 'untrusted' ? 'all' : 'untrusted')}
+          >
+            <div className="flex items-center gap-2 text-muted-foreground mb-1">
+              <ShieldQuestion className="h-4 w-4" />
+              <span className="text-sm">No confiables</span>
+            </div>
+            <p className="text-2xl font-bold text-destructive">{stats.untrusted}</p>
           </div>
           <div
             className="rounded-lg border border-border bg-card p-4 cursor-pointer transition-colors hover:bg-secondary/30"

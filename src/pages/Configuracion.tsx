@@ -173,7 +173,7 @@ export default function Configuracion() {
               </p>
             ) : !clients?.length ? (
               <p className="text-sm text-muted-foreground">
-                No hay usuarios registrados o la API de clientes no está disponible.
+                No hay usuarios registrados en Plesk.
               </p>
             ) : (
               <div className="overflow-x-auto">
