@@ -13,6 +13,7 @@ const EMPTY_METRICS = {
   diskUsage: null,
   diskTotal: null,
   uptime: null,
+  services: null,
   metricsAvailable: false,
 };
 
@@ -33,6 +34,7 @@ function mapMetrics(xmlStats) {
     diskUsage: diskTotal === null ? null : num(xmlStats.diskUsage),
     diskTotal,
     uptime: xmlStats.uptime || null,
+    services: Array.isArray(xmlStats.services) ? xmlStats.services : null,
     metricsAvailable: true,
   };
 }

@@ -54,13 +54,28 @@ async function pleskXmlRequest(packet) {
 let warnedCpuFormat = false;
 
 /**
- * Obtiene estadísticas del servidor: CPU, RAM, disco, uptime.
- * @returns {Promise<{cpuUsage: number, ramUsage: number, ramTotal: number, diskUsage: number, diskTotal: number, uptime: string}|null>}
+ * Estado de los servicios de Plesk (<services_state>). Omite los no instalados (state 'none').
+ * @returns {Array<{id: string, title: string, state: string}>|null} null si Plesk no lo devuelve
+ */
+function parseServicesState(servicesState) {
+  if (!servicesState) return null;
+  const srv = servicesState.srv;
+  const list = Array.isArray(srv) ? srv : srv ? [srv] : [];
+  return list
+    .map((s) => ({ id: String(s.id ?? ''), title: String(s.title ?? s.id ?? ''), state: String(s.state ?? 'unknown') }))
+    .filter((s) => s.id && s.state !== 'none');
+}
+
+/**
+ * Obtiene estadísticas del servidor (CPU, RAM, disco, uptime) y el estado de sus servicios
+ * en una sola petición XML, para no multiplicar las llamadas a Plesk.
+ * @returns {Promise<{cpuUsage: number, ramUsage: number, ramTotal: number, diskUsage: number, diskTotal: number, uptime: string, services: Array|null}|null>}
  */
 export async function getServerStatistics() {
-  const packet = '<server><get><stat/></get></server>';
+  const packet = '<server><get><stat/><services_state/></get></server>';
   const result = await pleskXmlRequest(packet);
   if (!result?.server?.get?.result?.stat) return null;
+  const services = parseServicesState(result.server.get.result.services_state);
 
   const stat = result.server.get.result.stat;
   const other = stat.other ?? {};
@@ -127,6 +142,7 @@ export async function getServerStatistics() {
     diskUsage: Math.round(diskUsed / (1024 * 1024 * 1024) * 100) / 100,
     diskTotal: Math.round(diskTotal / (1024 * 1024 * 1024) * 100) / 100,
     uptime: uptimeStr,
+    services,
   };
 }
 

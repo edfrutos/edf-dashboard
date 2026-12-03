@@ -1,8 +1,8 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { ServerStats } from '@/types/domain';
-import { Cpu, HardDrive, MemoryStick, Server, Clock, Terminal, Info } from 'lucide-react';
+import { ServerService, ServerStats } from '@/types/domain';
+import { Cpu, HardDrive, MemoryStick, Server, Clock, Info, Activity } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface ServerStatusProps {
@@ -60,6 +60,54 @@ function UsageBar({
           isCritical ? '[&>div]:bg-destructive' : isWarning ? '[&>div]:bg-warning' : '[&>div]:bg-primary'
         )}
       />
+    </div>
+  );
+}
+
+const SERVICE_STATE_LABEL: Record<string, string> = {
+  running: 'en marcha',
+  stopped: 'detenido',
+};
+
+function ServicesList({ services }: { services?: ServerService[] | null }) {
+  const stopped = services?.filter((s) => s.state !== 'running') ?? [];
+
+  return (
+    <div className="p-3 rounded-lg bg-background border border-border">
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <div className="flex items-center gap-2">
+          <Activity className="h-4 w-4 text-primary" />
+          <span className="text-xs text-muted-foreground">Servicios</span>
+        </div>
+        {services && services.length > 0 && (
+          <span className={cn('text-xs font-mono', stopped.length > 0 ? 'text-warning' : 'text-success')}>
+            {services.length - stopped.length}/{services.length} en marcha
+          </span>
+        )}
+      </div>
+      {!services || services.length === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          Estado de los servicios no disponible (requiere PLESK_USER y PLESK_PASSWORD para la XML API).
+        </p>
+      ) : (
+        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1">
+          {services.map((service) => {
+            const running = service.state === 'running';
+            return (
+              <li key={service.id} className="flex items-center gap-2 text-xs min-w-0">
+                <span
+                  className={cn('h-2 w-2 shrink-0 rounded-full', running ? 'bg-success' : 'bg-destructive')}
+                  aria-hidden="true"
+                />
+                <span className="truncate text-foreground" title={service.title}>{service.title}</span>
+                <span className={cn('ml-auto shrink-0 font-mono', running ? 'text-muted-foreground' : 'text-destructive')}>
+                  {SERVICE_STATE_LABEL[service.state] ?? service.state}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }
@@ -128,22 +176,8 @@ export function ServerStatus({ stats }: ServerStatusProps) {
           />
         </div>
 
-        {/* Terminal Style Status */}
-        <div className="p-3 rounded-lg bg-background border border-border">
-          <div className="flex items-center gap-2 mb-2">
-            <Terminal className="h-4 w-4 text-primary" />
-            <span className="text-xs text-muted-foreground">Estado del sistema</span>
-          </div>
-          <div className="font-mono text-xs text-success">
-            <span className="text-muted-foreground">$</span> systemctl status plesk
-            <br />
-            <span className="text-primary">●</span> plesk.service - Plesk Panel
-            <br />
-            <span className="ml-4">Loaded: loaded (/lib/systemd/system/plesk.service)</span>
-            <br />
-            <span className="ml-4">Active: <span className="text-success">active (running)</span></span>
-          </div>
-        </div>
+        {/* Estado real de los servicios (XML API: services_state) */}
+        <ServicesList services={stats.services} />
       </CardContent>
     </Card>
   );

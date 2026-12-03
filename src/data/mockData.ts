@@ -97,4 +97,11 @@ export const mockServerStats: ServerStats = {
   hostname: 'srv-plesk-01.ejemplo.es',
   os: 'Ubuntu 22.04 LTS',
   pleskVersion: 'Plesk Obsidian 18.0.60',
+  services: [
+    { id: 'web', title: 'Web Server (Apache)', state: 'running' },
+    { id: 'nginx', title: 'Reverse Proxy Server (nginx)', state: 'running' },
+    { id: 'smtp', title: 'SMTP Server (Postfix)', state: 'running' },
+    { id: 'dns', title: 'DNS Server (BIND)', state: 'running' },
+    { id: 'fail2ban', title: 'IP Address Banning (Fail2ban)', state: 'stopped' },
+  ],
 };

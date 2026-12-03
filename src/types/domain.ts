@@ -27,8 +27,15 @@ export interface Domain {
   subscriptionId?: string;
   /** true si disco/tráfico son los de la suscripción padre (no sumar con ella) */
   sharedStats?: boolean;
-  /** type/domain para subdominios; type/site para dominios principales (edefrutos.me, multisitio) */
+  /** type/domain para subdominios; type/site para dominios principales (p. ej. ejemplo.com, multisitio) */
   pleskOverviewType?: 'domain' | 'site';
+}
+
+/** Servicio de Plesk según la XML API (services_state). state: 'running' | 'stopped' | otro valor de Plesk */
+export interface ServerService {
+  id: string;
+  title: string;
+  state: string;
 }
 
 /** Las métricas son null cuando Plesk no las proporciona (XML API sin configurar o caída). */
@@ -41,6 +48,8 @@ export interface ServerStats {
   diskUsage: number | null;
   diskTotal: number | null;
   uptime: string | null;
+  /** Servicios instalados y su estado real; null si no hay datos de la XML API */
+  services?: ServerService[] | null;
   /** false si no hay métricas de la XML API (PLESK_USER/PLESK_PASSWORD) */
   metricsAvailable?: boolean;
   hostname: string;

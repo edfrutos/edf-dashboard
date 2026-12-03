@@ -125,7 +125,7 @@ function mapPleskDomainToDashboard(pleskDomain, details = null, sslOverride = nu
     extractDomainExpiry(details) ||
     extractDomainExpiry(pleskDomain);
 
-  // type=domain funciona para efjdefrutos.com y subdominios; type=site para edefrutos.me y multisitio
+  // type=domain para subdominios; type=site para dominios principales (incluidos multisitio)
   const pleskOverviewType = isSubdomain ? 'domain' : 'site';
 
   return {

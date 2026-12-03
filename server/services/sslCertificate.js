@@ -8,7 +8,7 @@ const unknown = (error) => ({ status: 'unknown', expiry: '', error });
 /**
  * Obtiene la información del certificado SSL conectando por HTTPS al dominio.
  * La API REST de Plesk no expone datos de certificados, así que usamos la conexión TLS real.
- * @param {string} hostname - Nombre del dominio (ej: edefrutos.me)
+ * @param {string} hostname - Nombre del dominio (ej: ejemplo.com)
  * Se conecta con rejectUnauthorized: false para poder leer también certificados
  * inválidos, pero comprueba socket.authorized: un certificado que no valida
  * (autofirmado, CA desconocida, nombre que no coincide…) se marca 'untrusted'.
