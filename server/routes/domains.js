@@ -98,13 +98,20 @@ function extractDiskAndBandwidth(details) {
     details.stat?.traffic ??
     details.resource_usage?.traffic ??
     0;
+  // Plesk informa el tráfico en bytes (igual que stat.traffic en la XML API).
+  // Convertir siempre: el umbral anterior (> 1e9) dejaba valores pequeños en bytes etiquetados como GB.
+  // Sin redondear: el redondeo por fila hacía que el tráfico pequeño sumara 0 en el total.
+  // La UI redondea al mostrar.
   const raw = parseInt(trafficBytes, 10) || 0;
-  const bandwidthGb = raw > 1e9 ? raw / (1024 * 1024 * 1024) : raw;
+  const bandwidthGb = raw / (1024 * 1024 * 1024);
   return { diskUsage, diskQuota, bandwidth: bandwidthGb };
 }
 
 function mapPleskDomainToDashboard(pleskDomain, details = null, sslOverride = null, webspaceOverride = null) {
   const isSubdomain = (pleskDomain.base_domain_id ?? 0) > 0;
+  // Suscripción (webspace) cuyas métricas de disco/tráfico se muestran en esta fila.
+  // Los subdominios comparten las de su suscripción padre: no deben sumarse dos veces.
+  const subscriptionId = String(isSubdomain ? pleskDomain.base_domain_id : pleskDomain.id);
   const ip = extractIp(details) ?? extractIp(pleskDomain) ?? '-';
   const ssl =
     sslOverride ?? extractSsl(details) ?? extractSsl(pleskDomain) ?? { status: 'none', expiry: '' };
@@ -128,6 +135,7 @@ function mapPleskDomainToDashboard(pleskDomain, details = null, sslOverride = nu
     status: mapStatus(details?.status ?? pleskDomain.status),
     sslStatus: ssl.status,
     sslExpiry: ssl.expiry,
+    ...(ssl.error ? { sslError: ssl.error } : {}),
     domainExpiry,
     diskUsage,
     diskQuota: diskQuota > 0 ? diskQuota : 1,
@@ -136,6 +144,8 @@ function mapPleskDomainToDashboard(pleskDomain, details = null, sslOverride = nu
     lastUpdated: pleskDomain.created || '',
     baseDomainId: pleskDomain.base_domain_id,
     isSubdomain,
+    subscriptionId,
+    sharedStats: isSubdomain && !!webspaceOverride,
     wwwRoot: pleskDomain.www_root,
     pleskOverviewType,
   };
@@ -184,6 +194,10 @@ domainsRouter.get('/', async (req, res) => {
 });
 
 domainsRouter.get('/:id', async (req, res) => {
+  // Los ids de Plesk son numéricos; evita reenviar rutas arbitrarias a la API
+  if (!/^\d+$/.test(req.params.id)) {
+    return res.status(400).json({ error: 'Invalid domain id', message: 'El id de dominio debe ser numérico' });
+  }
   try {
     const details = await getDomainById(req.params.id);
     const domain = Array.isArray(details) ? details[0] : details;
@@ -196,6 +210,9 @@ domainsRouter.get('/:id', async (req, res) => {
     const webspaceOverride = webspaceStatsMap.get(String(domain.id)) ?? null;
     res.json(mapPleskDomainToDashboard(domain, domain, sslOverride, webspaceOverride));
   } catch (error) {
+    if (error.status === 404) {
+      return res.status(404).json({ error: 'Domain not found', message: error.message });
+    }
     console.error('[domains/:id] Error:', error.message);
     res.status(500).json({
       error: 'Failed to fetch domain',

@@ -50,6 +50,9 @@ async function pleskXmlRequest(packet) {
   }
 }
 
+/** Avisar una sola vez si load_avg no encaja con el formato porcentual. */
+let warnedCpuFormat = false;
+
 /**
  * Obtiene estadísticas del servidor: CPU, RAM, disco, uptime.
  * @returns {Promise<{cpuUsage: number, ramUsage: number, ramTotal: number, diskUsage: number, diskTotal: number, uptime: string}|null>}
@@ -82,40 +85,38 @@ export async function getServerStatistics() {
     diskUsed += parseInt(d.used, 10) || 0;
   }
 
-  // CPU: Según la doc Plesk, l1 es % (0-100). Algunos entornos devuelven load average
-  // o valores anómalos (>100). Si PLESK_CPU_CORES está definido → usamos (l1/cores)*100.
-  // Si l1 > 100 → asumir load*100 (ej. 398 → realLoad 3.98).
-  // Si l1 tiene decimales y está en (0.1, 20) → probable load average; usar cores o fallback 4.
+  // CPU: según la documentación de la XML API, load_avg.l1 es el uso medio de CPU en %
+  // del último minuto (<l1>10</l1> = 10 %). Es el formato por defecto.
+  // Si una instalación devuelve en realidad load average × 100, se puede indicar con
+  // PLESK_CPU_FORMAT=load: entonces uso ≈ (l1 / 100) / PLESK_CPU_CORES × 100, que es
+  // una estimación de carga normalizada, no utilización exacta de CPU.
   const rawL1 = load.l1;
   const load1 =
     typeof rawL1 === 'number' ? rawL1 : parseFloat(rawL1?.['#text'] ?? rawL1 ?? '0') || 0;
 
-  const numCores = parseInt(process.env.PLESK_CPU_CORES, 10) || 0;
+  const cpuFormat = (process.env.PLESK_CPU_FORMAT || 'percent').trim().toLowerCase();
   let cpuUsage;
-  /** 'exact' | 'estimated' - para que la UI indique si el valor puede ser aproximado */
-  let cpuUsageNote = 'exact';
-
-  if (numCores > 0) {
-    // PLESK_CPU_CORES configurado: (l1/cores)*100
-    cpuUsage = Math.min(100, Math.max(0, Math.round((load1 / numCores) * 100)));
-  } else if (load1 > 100) {
-    // Valor anómalo (ej. 398): realLoad = load1/100. Sin cores → fallback 4 núcleos
-    const realLoad = load1 / 100;
-    const fallbackCores = 4;
-    cpuUsage = Math.min(100, Math.max(0, Math.round((realLoad / fallbackCores) * 100)));
-    cpuUsageNote = 'estimated';
-  } else if (load1 > 0 && load1 < 20 && load1 % 1 !== 0) {
-    // Tiene decimales (ej. 3.98) → probable load average, no %
-    const fallbackCores = 4;
-    cpuUsage = Math.min(100, Math.max(0, Math.round((load1 / fallbackCores) * 100)));
+  /** 'exact' = % que informa Plesk; 'estimated' = derivado de la carga media */
+  let cpuUsageNote;
+  let numCores = null;
+  if (cpuFormat === 'load') {
+    numCores = parseInt(process.env.PLESK_CPU_CORES, 10) || 4;
+    cpuUsage = Math.round((load1 / 100 / numCores) * 100);
     cpuUsageNote = 'estimated';
   } else {
-    // Asumir % directo (comportamiento estándar Plesk)
-    cpuUsage = Math.min(100, Math.max(0, Math.round(load1)));
+    cpuUsage = Math.round(load1);
+    cpuUsageNote = 'exact';
+    // Un porcentaje no puede pasar de 100: si ocurre, el servidor probablemente envía carga × 100
+    const values = [load.l1, load.l5, load.l15].map((v) => parseFloat(v?.['#text'] ?? v)).filter(Number.isFinite);
+    if (values.some((v) => v > 100) && !warnedCpuFormat) {
+      warnedCpuFormat = true;
+      console.warn(`[pleskXml] load_avg con valores > 100 (${values.join(', ')}): no parecen porcentajes. Prueba PLESK_CPU_FORMAT=load y PLESK_CPU_CORES.`);
+    }
   }
+  cpuUsage = Math.min(100, Math.max(0, cpuUsage));
 
   if (process.env.DEBUG_PLESK_CPU === '1') {
-    console.log('[pleskXml] CPU raw:', { load_avg: load, load1, numCores, cpuUsage, cpuUsageNote });
+    console.log('[pleskXml] CPU raw:', { load_avg: load, load1, cpuFormat, numCores, cpuUsage, cpuUsageNote });
   }
 
   return {
@@ -158,7 +159,8 @@ export async function getWebspaceStats(webspaceId) {
   const data = r.data;
   const diskUsageBytes = sumDiskUsage(data.disk_usage);
   const trafficBytes = parseInt(data.stat?.traffic, 10) || 0;
-  const bandwidthGb = Math.round((trafficBytes / (1024 * 1024 * 1024)) * 100) / 100;
+  // Sin redondear (la UI redondea al mostrar) para no perder tráfico pequeño en las sumas
+  const bandwidthGb = trafficBytes / (1024 * 1024 * 1024);
 
   // disk_quota puede estar en limits (bytes)
   let diskQuotaBytes = 0;

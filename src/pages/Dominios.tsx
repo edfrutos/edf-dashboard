@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/select';
 import { useState, useMemo, useEffect } from 'react';
 import type { Domain, DomainStatus, SSLStatus } from '@/types/domain';
+import { sortDomains, type DomainSort } from '@/lib/domainSort';
 import {
   Pagination,
   PaginationContent,
@@ -40,6 +41,8 @@ const FILTER_SSL: { value: 'all' | SSLStatus; label: string }[] = [
   { value: 'valid', label: 'Certificado válido' },
   { value: 'expiring', label: 'Próximo a vencer' },
   { value: 'expired', label: 'Certificado vencido' },
+  { value: 'untrusted', label: 'No confiable' },
+  { value: 'unknown', label: 'Comprobación fallida' },
   { value: 'none', label: 'Sin certificado' },
 ];
 
@@ -57,6 +60,7 @@ export default function Dominios() {
   const [filterSSL, setFilterSSL] = useState<'all' | SSLStatus>('all');
   const [filterSubdominios, setFilterSubdominios] = useState<'all' | 'subdomain' | 'main'>('all');
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<DomainSort>({ column: 'name', direction: 'asc' });
 
   const forceMock = useForceMockData();
   const { data: domains, isLoading: domainsLoading, isError: domainsError, error: domainsErrorObj } = useDomains();
@@ -116,8 +120,9 @@ export default function Dominios() {
       list = list.filter((d) => !d.isSubdomain);
     }
 
-    return list;
-  }, [allDomains, search, filterEstado, filterSSL, filterSubdominios]);
+    // Ordenar el conjunto filtrado completo antes de paginar
+    return sortDomains(list, sort);
+  }, [allDomains, search, filterEstado, filterSSL, filterSubdominios, sort]);
 
   const totalPages = Math.max(1, Math.ceil(displayDomains.length / PAGE_SIZE));
   const safePage = Math.min(Math.max(1, page), totalPages);
@@ -128,7 +133,7 @@ export default function Dominios() {
 
   useEffect(() => {
     setPage(1);
-  }, [displayDomains.length, filterEstado, filterSSL, filterSubdominios, search]);
+  }, [displayDomains.length, filterEstado, filterSSL, filterSubdominios, search, sort]);
 
   const hasActiveFilters = filterEstado !== 'all' || filterSSL !== 'all' || filterSubdominios !== 'all';
 
@@ -287,7 +292,7 @@ export default function Dominios() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <DomainsTable domains={paginatedDomains} />
+                  <DomainsTable domains={paginatedDomains} sort={sort} onSortChange={setSort} />
                   {totalPages > 1 && (
                     <Pagination>
                       <PaginationContent>

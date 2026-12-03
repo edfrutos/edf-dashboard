@@ -9,6 +9,15 @@ const httpsAgent = new https.Agent({
   rejectUnauthorized: !PLESK_INSECURE,
 });
 
+/** Error de la API de Plesk que conserva el código HTTP de la respuesta (err.status). */
+export class PleskApiError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.name = 'PleskApiError';
+    this.status = status;
+  }
+}
+
 async function pleskFetch(path, options = {}) {
   if (!PLESK_URL || !PLESK_API_KEY) {
     throw new Error('PLESK_URL and PLESK_API_KEY must be set in environment');
@@ -33,7 +42,7 @@ async function pleskFetch(path, options = {}) {
   } catch (err) {
     if (err.response) {
       const text = typeof err.response.data === 'string' ? err.response.data : JSON.stringify(err.response.data);
-      throw new Error(`Plesk API error ${err.response.status}: ${text}`);
+      throw new PleskApiError(`Plesk API error ${err.response.status}: ${text}`, err.response.status);
     }
     if (err.code === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' || err.message?.includes('self-signed')) {
       throw new Error('Plesk usa certificado autofirmado. Añade PLESK_INSECURE_SKIP_TLS=1 en .env');
@@ -87,14 +96,10 @@ export async function getServerIps() {
   }
 }
 
-/** Lista clientes/usuarios de Plesk (admins, resellers, customers). Devuelve [] si falla. */
+/** Lista clientes/usuarios de Plesk (admins, resellers, customers). Lanza si Plesk falla. */
 export async function getClients() {
-  try {
-    const data = await pleskFetch('/api/v2/clients');
-    return toArray(data);
-  } catch {
-    return [];
-  }
+  const data = await pleskFetch('/api/v2/clients');
+  return toArray(data);
 }
 
 /** Obtiene el usuario administrador actual (desde Plesk o fallback a PLESK_USER) */

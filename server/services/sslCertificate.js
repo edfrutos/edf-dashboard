@@ -2,12 +2,23 @@ import tls from 'tls';
 
 const SSL_CHECK_TIMEOUT = 8000;
 
+/** Comprobación que no pudo completarse: estado desconocido, con la causa. */
+const unknown = (error) => ({ status: 'unknown', expiry: '', error });
+
 /**
  * Obtiene la información del certificado SSL conectando por HTTPS al dominio.
  * La API REST de Plesk no expone datos de certificados, así que usamos la conexión TLS real.
  * @param {string} hostname - Nombre del dominio (ej: edefrutos.me)
- * @returns {{ status: 'valid'|'expiring'|'expired'|'none', expiry: string }}
+ * Se conecta con rejectUnauthorized: false para poder leer también certificados
+ * inválidos, pero comprueba socket.authorized: un certificado que no valida
+ * (autofirmado, CA desconocida, nombre que no coincide…) se marca 'untrusted'.
+ *
+ * 'none' solo se usa cuando la conexión TLS se completa y no hay certificado.
+ * Si la comprobación no puede completarse (timeout, DNS, conexión rechazada…) el
+ * resultado es 'unknown' con la causa en `error`: no sabemos si hay certificado.
+ * @returns {{ status: 'valid'|'expiring'|'expired'|'untrusted'|'unknown'|'none', expiry: string, error?: string }}
  */
+
 export function getCertificateInfo(hostname) {
   return new Promise((resolve) => {
     if (!hostname || typeof hostname !== 'string') {
@@ -31,40 +42,51 @@ export function getCertificateInfo(hostname) {
       () => {
         try {
           const cert = socket.getPeerCertificate(false);
-          socket.destroy();
           if (cert && cert.valid_to) {
             const expDate = new Date(cert.valid_to);
             if (isNaN(expDate.getTime())) {
-              resolve({ status: 'none', expiry: '' });
+              socket.destroy();
+              resolve(unknown('INVALID_EXPIRY_DATE'));
               return;
             }
             const daysLeft = (expDate - new Date()) / (1000 * 60 * 60 * 24);
-            const status =
-              daysLeft < 0 ? 'expired' : daysLeft <= 30 ? 'expiring' : 'valid';
+            // Caducado tiene prioridad (su authorizationError es CERT_HAS_EXPIRED);
+            // cualquier otro fallo de validación hace el certificado no confiable.
+            let status;
+            if (daysLeft < 0) status = 'expired';
+            else if (!socket.authorized) status = 'untrusted';
+            else status = daysLeft <= 30 ? 'expiring' : 'valid';
             // Siempre YYYY-MM-DD para que el frontend parsee correctamente
             const expiryStr = expDate.toISOString().split('T')[0];
-            resolve({ status, expiry: expiryStr || '' });
+            const result = { status, expiry: expiryStr || '' };
+            if (status === 'untrusted' && socket.authorizationError) {
+              result.error = String(socket.authorizationError.code || socket.authorizationError);
+            }
+            socket.destroy();
+            resolve(result);
           } else {
+            socket.destroy();
             resolve({ status: 'none', expiry: '' });
           }
-        } catch {
-          resolve({ status: 'none', expiry: '' });
+        } catch (err) {
+          socket.destroy();
+          resolve(unknown(err?.code || 'CHECK_FAILED'));
         }
       }
     );
 
-    socket.on('error', () => {
+    socket.on('error', (err) => {
       try {
         socket.destroy();
       } catch {}
-      resolve({ status: 'none', expiry: '' });
+      resolve(unknown(err?.code || 'CONNECTION_ERROR'));
     });
 
     socket.setTimeout(SSL_CHECK_TIMEOUT, () => {
       try {
         socket.destroy();
       } catch {}
-      resolve({ status: 'none', expiry: '' });
+      resolve(unknown('TIMEOUT'));
     });
   });
 }

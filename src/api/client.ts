@@ -1,7 +1,8 @@
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
 async function fetchApi<T>(path: string): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`);
+  // credentials: 'include' para enviar la autenticación Basic si VITE_API_URL es de otro origen
+  const res = await fetch(`${API_BASE}${path}`, { credentials: 'include' });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ message: res.statusText }));
     throw new Error(err.message || `API error ${res.status}`);

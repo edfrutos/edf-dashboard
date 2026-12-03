@@ -20,14 +20,18 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
+import { formatGb } from '@/lib/format';
+import { nextSort, sortDomains, type DomainSort, type DomainSortColumn } from '@/lib/domainSort';
 
 const NO_DATO = 'N/D';
 
-type SortColumn = 'name' | 'status' | 'sslStatus' | 'domainExpiry' | 'diskUsage' | 'bandwidth';
-type SortDirection = 'asc' | 'desc';
+type SortColumn = DomainSortColumn;
 
 interface DomainsTableProps {
   domains: Domain[];
+  /** Orden controlado por el padre (p. ej. Dominios, que pagina). */
+  sort?: DomainSort | null;
+  onSortChange?: (sort: DomainSort) => void;
 }
 
 function formatDate(dateString: string): string {
@@ -41,8 +45,6 @@ function formatDate(dateString: string): string {
   });
 }
 
-const STATUS_ORDER = { active: 0, pending: 1, inactive: 2, expired: 3 };
-const SSL_ORDER = { valid: 0, expiring: 1, none: 2, expired: 3 };
 
 function SortHeader({
   label,
@@ -82,46 +84,27 @@ function SortHeader({
   );
 }
 
-export function DomainsTable({ domains }: DomainsTableProps) {
+export function DomainsTable({ domains, sort, onSortChange }: DomainsTableProps) {
   const { data: config } = useConfig();
   const pleskPanelBase = config?.pleskPanelBase ?? null;
-  const [sortColumn, setSortColumn] = useState<SortColumn | null>('name');
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+  // Sin onSortChange la tabla ordena por sí misma; con él, el padre ordena el listado
+  // completo (antes de paginar) y la tabla solo muestra el orden recibido.
+  const isControlled = !!onSortChange;
+  const [localSort, setLocalSort] = useState<DomainSort | null>({ column: 'name', direction: 'asc' });
+  const activeSort = isControlled ? (sort ?? null) : localSort;
+  const sortColumn = activeSort?.column ?? null;
+  const sortDirection = activeSort?.direction ?? 'asc';
 
   const handleSort = (column: SortColumn) => {
-    const nextDir = sortColumn === column && sortDirection === 'asc' ? 'desc' : 'asc';
-    setSortColumn(column);
-    setSortDirection(nextDir);
+    const next = nextSort(activeSort, column);
+    if (isControlled) onSortChange(next);
+    else setLocalSort(next);
   };
 
-  const sortedDomains = useMemo(() => {
-    if (!sortColumn) return domains;
-    const dir = sortDirection === 'asc' ? 1 : -1;
-    return [...domains].sort((a, b) => {
-      let cmp = 0;
-      switch (sortColumn) {
-        case 'name':
-          cmp = (a.name ?? '').localeCompare(b.name ?? '');
-          break;
-        case 'status':
-          cmp = (STATUS_ORDER[a.status] ?? 99) - (STATUS_ORDER[b.status] ?? 99);
-          break;
-        case 'sslStatus':
-          cmp = (SSL_ORDER[a.sslStatus] ?? 99) - (SSL_ORDER[b.sslStatus] ?? 99);
-          break;
-        case 'domainExpiry':
-          cmp = (new Date(a.domainExpiry || 0).getTime() - new Date(b.domainExpiry || 0).getTime());
-          break;
-        case 'diskUsage':
-          cmp = (a.diskUsage ?? 0) - (b.diskUsage ?? 0);
-          break;
-        case 'bandwidth':
-          cmp = (a.bandwidth ?? 0) - (b.bandwidth ?? 0);
-          break;
-      }
-      return cmp * dir;
-    });
-  }, [domains, sortColumn, sortDirection]);
+  const sortedDomains = useMemo(
+    () => (isControlled ? domains : sortDomains(domains, localSort)),
+    [domains, isControlled, localSort]
+  );
 
   return (
     <div className="rounded-lg border border-border bg-card overflow-hidden">
@@ -169,7 +152,11 @@ export function DomainsTable({ domains }: DomainsTableProps) {
                   </div>
                 </TableCell>
                 <TableCell className="font-mono text-sm text-primary">
-                  {(domain.bandwidth ?? 0) > 0 ? `${domain.bandwidth} GB` : NO_DATO}
+                  {(domain.bandwidth ?? 0) > 0 ? (
+                    <span title={domain.sharedStats ? 'Tráfico de toda la suscripción, compartido con su dominio principal' : undefined}>
+                      {formatGb(domain.bandwidth)}{domain.sharedStats && <span className="text-muted-foreground">*</span>}
+                    </span>
+                  ) : NO_DATO}
                 </TableCell>
                 <TableCell className="text-right">
                   <div className="flex items-center justify-end gap-1">

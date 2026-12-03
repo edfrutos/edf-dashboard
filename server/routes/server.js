@@ -4,33 +4,48 @@ import { getServerStatistics } from '../services/pleskXml.js';
 
 export const serverRouter = Router();
 
-const DEFAULT_STATS = {
-  cpuUsage: 0,
-  ramUsage: 0,
-  ramTotal: 16,
-  diskUsage: 0,
-  diskTotal: 100,
-  uptime: 'N/D',
+/** Sin datos de la XML API las métricas van a null (la UI muestra N/D), nunca valores inventados. */
+const EMPTY_METRICS = {
+  cpuUsage: null,
+  cpuUsageNote: null,
+  ramUsage: null,
+  ramTotal: null,
+  diskUsage: null,
+  diskTotal: null,
+  uptime: null,
+  metricsAvailable: false,
 };
+
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+/** Un total de 0 significa que Plesk no lo informó */
+const total = (v) => (num(v) !== null && v > 0 ? v : null);
+
+function mapMetrics(xmlStats) {
+  if (!xmlStats) return EMPTY_METRICS;
+  const cpu = num(xmlStats.cpuUsage);
+  const ramTotal = total(xmlStats.ramTotal);
+  const diskTotal = total(xmlStats.diskTotal);
+  return {
+    cpuUsage: cpu === null ? null : Math.min(100, Math.max(0, cpu)),
+    cpuUsageNote: cpu === null ? null : xmlStats.cpuUsageNote || 'exact',
+    ramUsage: ramTotal === null ? null : num(xmlStats.ramUsage),
+    ramTotal,
+    diskUsage: diskTotal === null ? null : num(xmlStats.diskUsage),
+    diskTotal,
+    uptime: xmlStats.uptime || null,
+    metricsAvailable: true,
+  };
+}
 
 function mapPleskServerToDashboard(pleskData, xmlStats = null) {
   const server = pleskData?.objects?.[0] ?? (Array.isArray(pleskData) ? pleskData[0] : pleskData);
+  const metrics = mapMetrics(xmlStats);
   if (!server) {
-    return { ...DEFAULT_STATS, hostname: 'Unknown', os: 'Unknown', pleskVersion: 'Unknown' };
+    return { ...metrics, hostname: 'Unknown', os: 'Unknown', pleskVersion: 'Unknown' };
   }
 
-  const rawCpu = xmlStats?.cpuUsage ?? DEFAULT_STATS.cpuUsage;
-  const cpuUsage = typeof rawCpu === 'number' ? Math.min(100, Math.max(0, rawCpu)) : DEFAULT_STATS.cpuUsage;
-  const cpuUsageNote = xmlStats?.cpuUsageNote || 'exact';
-
   return {
-    cpuUsage,
-    cpuUsageNote,
-    ramUsage: xmlStats?.ramUsage ?? DEFAULT_STATS.ramUsage,
-    ramTotal: xmlStats?.ramTotal ?? DEFAULT_STATS.ramTotal,
-    diskUsage: xmlStats?.diskUsage ?? DEFAULT_STATS.diskUsage,
-    diskTotal: xmlStats?.diskTotal ?? DEFAULT_STATS.diskTotal,
-    uptime: xmlStats?.uptime || DEFAULT_STATS.uptime,
+    ...metrics,
     hostname: server.hostname || server.name || 'Unknown',
     os: server.platform || server.os_version || 'Unix',
     pleskVersion: server.panel_version || 'Unknown',

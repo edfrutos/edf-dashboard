@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useState, useEffect } from 'react';
+import { cn } from '@/lib/utils';
 
 export function Header() {
   const navigate = useNavigate();
@@ -35,9 +36,23 @@ export function Header() {
     }
   };
 
-  const handleRefresh = () => {
-    queryClient.invalidateQueries();
-    toast.success('Datos actualizados');
+  const [refreshing, setRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      // Marca todo como obsoleto y espera a que terminen las consultas activas;
+      // throwOnError hace que un fallo de recarga llegue al catch.
+      await queryClient.invalidateQueries({ refetchType: 'active' }, { throwOnError: true });
+      toast.success('Datos actualizados');
+    } catch (err) {
+      toast.error('No se pudieron actualizar los datos', {
+        description: err instanceof Error ? err.message : undefined,
+      });
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const handleCerrarSesion = () => {
@@ -67,9 +82,11 @@ export function Header() {
           size="icon"
           className="text-muted-foreground hover:text-foreground"
           onClick={handleRefresh}
-          title="Actualizar datos"
+          disabled={refreshing}
+          title={refreshing ? 'Actualizando…' : 'Actualizar datos'}
+          aria-busy={refreshing}
         >
-          <RefreshCw className="h-5 w-5" />
+          <RefreshCw className={cn('h-5 w-5', refreshing && 'animate-spin')} />
         </Button>
         
         <DropdownMenu>

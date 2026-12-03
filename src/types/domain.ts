@@ -1,5 +1,10 @@
 export type DomainStatus = 'active' | 'inactive' | 'expired' | 'pending';
-export type SSLStatus = 'valid' | 'expiring' | 'expired' | 'none';
+/**
+ * untrusted: el certificado no valida (autofirmado, CA desconocida, nombre distinto…)
+ * unknown: la comprobación no pudo completarse (timeout, DNS…); causa en sslError
+ * none: conexión completada sin certificado
+ */
+export type SSLStatus = 'valid' | 'expiring' | 'expired' | 'untrusted' | 'unknown' | 'none';
 
 export interface Domain {
   id: string;
@@ -8,6 +13,8 @@ export interface Domain {
   status: DomainStatus;
   sslStatus: SSLStatus;
   sslExpiry: string;
+  /** Causa cuando sslStatus es 'untrusted' (p. ej. DEPTH_ZERO_SELF_SIGNED_CERT) o 'unknown' (p. ej. TIMEOUT) */
+  sslError?: string;
   domainExpiry: string;
   diskUsage: number; // MB
   diskQuota: number; // MB
@@ -16,19 +23,26 @@ export interface Domain {
   lastUpdated: string;
   baseDomainId?: number;
   isSubdomain?: boolean;
+  /** Suscripción (webspace) de la que salen disco y tráfico; en subdominios es la del dominio padre */
+  subscriptionId?: string;
+  /** true si disco/tráfico son los de la suscripción padre (no sumar con ella) */
+  sharedStats?: boolean;
   /** type/domain para subdominios; type/site para dominios principales (edefrutos.me, multisitio) */
   pleskOverviewType?: 'domain' | 'site';
 }
 
+/** Las métricas son null cuando Plesk no las proporciona (XML API sin configurar o caída). */
 export interface ServerStats {
-  cpuUsage: number;
+  cpuUsage: number | null;
   /** Indica si el valor proviene de Plesk directo (exact) o de estimación por load average (estimated) */
-  cpuUsageNote?: 'exact' | 'estimated';
-  ramUsage: number;
-  ramTotal: number;
-  diskUsage: number;
-  diskTotal: number;
-  uptime: string;
+  cpuUsageNote?: 'exact' | 'estimated' | null;
+  ramUsage: number | null;
+  ramTotal: number | null;
+  diskUsage: number | null;
+  diskTotal: number | null;
+  uptime: string | null;
+  /** false si no hay métricas de la XML API (PLESK_USER/PLESK_PASSWORD) */
+  metricsAvailable?: boolean;
   hostname: string;
   os: string;
   pleskVersion: string;

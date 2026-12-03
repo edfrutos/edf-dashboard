@@ -56,15 +56,22 @@ PLESK_API_KEY=tu-api-key-aqui
 PLESK_USER=admin                  # Para estadísticas vía XML API
 PLESK_PASSWORD=tu-password        # Para estadísticas vía XML API
 PLESK_INSECURE_SKIP_TLS=1         # Si Plesk usa certificado autofirmado
-PLESK_CPU_CORES=4                 # nproc del servidor (si Plesk devuelve load average)
+PLESK_CPU_FORMAT=percent          # percent (doc. Plesk) | load (l1 = load average × 100)
+PLESK_CPU_CORES=4                 # nproc del servidor (solo con PLESK_CPU_FORMAT=load)
 DEBUG_PLESK_CPU=1                 # Muestra el valor raw de l1 en consola
 PORT=4080
+HOST=127.0.0.1                    # Por defecto solo local; fuera de loopback exige credenciales y TLS
+DASHBOARD_USER=admin              # Autenticación HTTP Basic del panel (obligatoria si HOST no es local)
+DASHBOARD_PASSWORD=cambia-esto
+TLS_CERT_FILE=/ruta/cert.pem      # HTTPS (obligatorio si HOST no es local)
+TLS_KEY_FILE=/ruta/key.pem
+CORS_ORIGIN=http://localhost:4080 # Solo server/index.js
 ```
 
 ## Convenciones clave
 
 - **Componentes UI**: usar exclusivamente los de `src/components/ui/` (shadcn/ui). No crear primitivos nuevos si ya existen.
 - **Datos**: toda llamada a la API pasa por los hooks de `api/queries.ts`. No llamar `api/client.ts` directamente desde páginas.
-- **Seguridad**: las credenciales de Plesk nunca llegan al frontend; toda comunicación con Plesk pasa por el proxy del backend.
+- **Seguridad**: las credenciales de Plesk nunca llegan al frontend; toda comunicación con Plesk pasa por el proxy del backend. El acceso al proxy se controla en `server/security.js` (Basic auth + dirección de escucha); no montar rutas antes de `basicAuth()`.
 - **Modo oscuro**: la aplicación es puramente dark-mode; no añadir lógica de tema claro.
 - **Estado del proyecto**: consultar `NOTEBOOK.md` para funcionalidades implementadas y TODOs activos.

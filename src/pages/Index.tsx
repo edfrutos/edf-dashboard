@@ -7,6 +7,7 @@ import { mockDomains, mockServerStats } from '@/data/mockData';
 import { useDomains, useServerStats, useForceMockData } from '@/api/queries';
 import { Globe, Shield, AlertTriangle, Activity, LayoutGrid, List, Loader2 } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { formatGb } from '@/lib/format';
 
 export default function Index() {
   const forceMock = useForceMockData();
@@ -25,8 +26,15 @@ export default function Index() {
   const displayStats = forceMock ? mockServerStats : (serverError ? mockServerStats : (serverStats ?? mockServerStats));
 
   const activeDomains = displayDomains.filter(d => d.status === 'active').length;
-  const sslExpiring = displayDomains.filter(d => d.sslStatus === 'expiring' || d.sslStatus === 'expired').length;
-  const totalBandwidth = displayDomains.reduce((acc, d) => acc + (Number(d?.bandwidth) || 0), 0);
+  const sslExpiring = displayDomains.filter(d => d.sslStatus === 'expiring' || d.sslStatus === 'expired' || d.sslStatus === 'untrusted').length;
+  // Las filas con sharedStats repiten el tráfico de su suscripción padre: contarlo una sola vez.
+  // (El dominio principal tiene id === subscriptionId, así que comparte clave con sus subdominios.)
+  const bandwidthBySubscription = new Map<string, number>();
+  for (const d of displayDomains) {
+    const key = d.sharedStats && d.subscriptionId ? d.subscriptionId : d.id;
+    if (!bandwidthBySubscription.has(key)) bandwidthBySubscription.set(key, Number(d?.bandwidth) || 0);
+  }
+  const totalBandwidth = [...bandwidthBySubscription.values()].reduce((acc, v) => acc + v, 0);
   const isLoading = domainsLoading || serverLoading;
 
   return (
@@ -49,7 +57,9 @@ export default function Index() {
             <span title={domainsErrorObj?.message || serverErrorObj?.message || ''}>
               {forceMock || domainsError || serverError
                 ? 'Usando datos de ejemplo (API no disponible)'
-                : 'Datos en vivo desde Plesk'}
+                : displayStats.metricsAvailable === false
+                  ? 'Datos en vivo desde Plesk (sin métricas del servidor)'
+                  : 'Datos en vivo desde Plesk'}
             </span>
             {(domainsError || serverError) && (domainsErrorObj?.message || serverErrorObj?.message) && (
               <span className="text-xs text-muted-foreground"> — pasa el ratón sobre el texto para ver el error</span>
@@ -94,7 +104,7 @@ export default function Index() {
           />
           <StatsCard
             title="Ancho de Banda"
-            value={`${totalBandwidth.toFixed(1)} GB`}
+            value={formatGb(totalBandwidth)}
             subtitle="este mes"
             icon={Activity}
             variant="default"
