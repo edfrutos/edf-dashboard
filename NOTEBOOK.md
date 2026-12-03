@@ -104,7 +104,7 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 
 ### 3.4 Mejoras sugeridas
 
-- [x] **Refresco automático**: Polling cada 5 min en dominios, servidor y clientes (TanStack Query refetchInterval; un intervalo menor dispara Fail2Ban en Plesk)
+- [x] **Refresco automático**: Polling cada 5 min en dominios, servidor y clientes (TanStack Query refetchInterval; un intervalo menor puede hacer que Fail2Ban o Imunify360 bloqueen la IP del dashboard)
 - [x] **Filtros en tabla**: Por estado, SSL, subdominios (Select en Dominios)
 - [x] **Ordenación**: En tabla de dominios (cabeceras clicables en DomainsTable)
 - [x] **Paginación**: 20 por página en tarjetas y tabla, controles prev/next y números

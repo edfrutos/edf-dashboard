@@ -54,15 +54,39 @@ async function pleskXmlRequest(packet) {
 let warnedCpuFormat = false;
 
 /**
+ * Servicios que se espera que estén detenidos (PLESK_SERVICES_EXPECTED_STOPPED, ids separados
+ * por comas). P. ej. fail2ban cuando la protección la hace Imunify360.
+ */
+function getExpectedStopped() {
+  return new Set(
+    (process.env.PLESK_SERVICES_EXPECTED_STOPPED || '')
+      .split(',')
+      .map((id) => id.trim().toLowerCase())
+      .filter(Boolean)
+  );
+}
+
+/**
  * Estado de los servicios de Plesk (<services_state>). Omite los no instalados (state 'none').
- * @returns {Array<{id: string, title: string, state: string}>|null} null si Plesk no lo devuelve
+ * Marca expectedStopped en los detenidos que figuran en PLESK_SERVICES_EXPECTED_STOPPED.
+ * @returns {Array<{id: string, title: string, state: string, expectedStopped: boolean}>|null} null si Plesk no lo devuelve
  */
 function parseServicesState(servicesState) {
   if (!servicesState) return null;
+  const expectedStopped = getExpectedStopped();
   const srv = servicesState.srv;
   const list = Array.isArray(srv) ? srv : srv ? [srv] : [];
   return list
-    .map((s) => ({ id: String(s.id ?? ''), title: String(s.title ?? s.id ?? ''), state: String(s.state ?? 'unknown') }))
+    .map((s) => {
+      const id = String(s.id ?? '');
+      const state = String(s.state ?? 'unknown');
+      return {
+        id,
+        title: String(s.title ?? s.id ?? ''),
+        state,
+        expectedStopped: state !== 'running' && expectedStopped.has(id.toLowerCase()),
+      };
+    })
     .filter((s) => s.id && s.state !== 'none');
 }
 

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from './client';
 
-/** Intervalo de refresco automático para datos en vivo (5 min). Valor bajo dispara fail2ban en Plesk. */
+/** Intervalo de refresco automático para datos en vivo (5 min). Un valor bajo puede hacer que Fail2Ban o Imunify360 bloqueen la IP del dashboard. */
 const REFRESH_INTERVAL = 5 * 60 * 1000;
 
 export function useForceMockData() {

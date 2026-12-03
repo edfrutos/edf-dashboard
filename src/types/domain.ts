@@ -36,6 +36,8 @@ export interface ServerService {
   id: string;
   title: string;
   state: string;
+  /** Detenido a propósito (PLESK_SERVICES_EXPECTED_STOPPED): no cuenta como alerta */
+  expectedStopped?: boolean;
 }
 
 /** Las métricas son null cuando Plesk no las proporciona (XML API sin configurar o caída). */

@@ -36,7 +36,7 @@ Primera vez con Playwright: `npx playwright install` (descarga navegadores).
 ### Frontend (`/src`)
 
 - `api/client.ts` — cliente de API centralizado con `fetch`. La base URL es `/api` (mismo origen) o `VITE_API_URL`.
-- `api/queries.ts` — todos los hooks de React Query. Polling cada **5 minutos** (un intervalo menor dispara Fail2Ban en Plesk). El flag `sessionStorage.useMockData=true` desactiva el fetching real y usa mock data.
+- `api/queries.ts` — todos los hooks de React Query. Polling cada **5 minutos** (un intervalo menor puede hacer que la protección del servidor —Fail2Ban o Imunify360— bloquee la IP del dashboard). El flag `sessionStorage.useMockData=true` desactiva el fetching real y usa mock data.
 - `types/domain.ts` — modelos `Domain` y `ServerStats`. Fuente de verdad de tipos compartidos.
 - `data/mockData.ts` — datos de ejemplo usados como fallback cuando la API no responde.
 - `components/dashboard/` — `DomainsTable`, `DomainCard`, `ServerStatus`, `StatsCard`, `StatusBadge`.
@@ -58,6 +58,7 @@ PLESK_PASSWORD=tu-password        # Para estadísticas vía XML API
 PLESK_INSECURE_SKIP_TLS=1         # Si Plesk usa certificado autofirmado
 PLESK_CPU_FORMAT=percent          # percent (doc. Plesk) | load (l1 = load average × 100)
 PLESK_CPU_CORES=4                 # nproc del servidor (solo con PLESK_CPU_FORMAT=load)
+PLESK_SERVICES_EXPECTED_STOPPED=fail2ban  # Servicios detenidos a propósito (p. ej. si usas Imunify360)
 DEBUG_PLESK_CPU=1                 # Muestra el valor raw de l1 en consola
 PORT=4080
 HOST=127.0.0.1                    # Por defecto solo local; fuera de loopback exige credenciales y TLS

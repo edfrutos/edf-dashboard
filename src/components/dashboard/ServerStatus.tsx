@@ -70,7 +70,11 @@ const SERVICE_STATE_LABEL: Record<string, string> = {
 };
 
 function ServicesList({ services }: { services?: ServerService[] | null }) {
-  const stopped = services?.filter((s) => s.state !== 'running') ?? [];
+  // Los detenidos a propósito (expectedStopped) no cuentan como alerta ni en el total
+  const monitored = services?.filter((s) => !s.expectedStopped) ?? [];
+  const running = monitored.filter((s) => s.state === 'running').length;
+  const unexpectedStopped = monitored.length - running;
+  const disabled = (services?.length ?? 0) - monitored.length;
 
   return (
     <div className="p-3 rounded-lg bg-background border border-border">
@@ -80,8 +84,9 @@ function ServicesList({ services }: { services?: ServerService[] | null }) {
           <span className="text-xs text-muted-foreground">Servicios</span>
         </div>
         {services && services.length > 0 && (
-          <span className={cn('text-xs font-mono', stopped.length > 0 ? 'text-warning' : 'text-success')}>
-            {services.length - stopped.length}/{services.length} en marcha
+          <span className={cn('text-xs font-mono', unexpectedStopped > 0 ? 'text-warning' : 'text-success')}>
+            {running}/{monitored.length} en marcha
+            {disabled > 0 && <span className="text-muted-foreground"> · {disabled} desactivado{disabled > 1 ? 's' : ''}</span>}
           </span>
         )}
       </div>
@@ -92,16 +97,31 @@ function ServicesList({ services }: { services?: ServerService[] | null }) {
       ) : (
         <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1">
           {services.map((service) => {
-            const running = service.state === 'running';
+            const isRunning = service.state === 'running';
+            const expected = !!service.expectedStopped;
+            const label = SERVICE_STATE_LABEL[service.state] ?? service.state;
             return (
               <li key={service.id} className="flex items-center gap-2 text-xs min-w-0">
                 <span
-                  className={cn('h-2 w-2 shrink-0 rounded-full', running ? 'bg-success' : 'bg-destructive')}
+                  className={cn(
+                    'h-2 w-2 shrink-0 rounded-full',
+                    isRunning ? 'bg-success' : expected ? 'bg-muted-foreground/50' : 'bg-destructive'
+                  )}
                   aria-hidden="true"
                 />
-                <span className="truncate text-foreground" title={service.title}>{service.title}</span>
-                <span className={cn('ml-auto shrink-0 font-mono', running ? 'text-muted-foreground' : 'text-destructive')}>
-                  {SERVICE_STATE_LABEL[service.state] ?? service.state}
+                <span
+                  className={cn('truncate', expected ? 'text-muted-foreground' : 'text-foreground')}
+                  title={expected ? `${service.title}: detenido a propósito (PLESK_SERVICES_EXPECTED_STOPPED)` : service.title}
+                >
+                  {service.title}
+                </span>
+                <span
+                  className={cn(
+                    'ml-auto shrink-0 font-mono',
+                    isRunning || expected ? 'text-muted-foreground' : 'text-destructive'
+                  )}
+                >
+                  {expected ? `${label} (esperado)` : label}
                 </span>
               </li>
             );

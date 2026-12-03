@@ -102,6 +102,6 @@ export const mockServerStats: ServerStats = {
     { id: 'nginx', title: 'Reverse Proxy Server (nginx)', state: 'running' },
     { id: 'smtp', title: 'SMTP Server (Postfix)', state: 'running' },
     { id: 'dns', title: 'DNS Server (BIND)', state: 'running' },
-    { id: 'fail2ban', title: 'IP Address Banning (Fail2ban)', state: 'stopped' },
+    { id: 'fail2ban', title: 'IP Address Banning (Fail2ban)', state: 'stopped', expectedStopped: true },
   ],
 };

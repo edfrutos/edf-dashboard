@@ -21,7 +21,7 @@ Este archivo proporciona el contexto necesario para trabajar en el proyecto **ED
 
 ### Frontend (`/src`)
 -   `api/client.ts`: Cliente de API centralizado que utiliza `fetch`.
--   `api/queries.ts`: Hooks de React Query para fetching de datos con refresco automático (5 min; un intervalo menor dispara Fail2Ban en Plesk).
+-   `api/queries.ts`: Hooks de React Query para fetching de datos con refresco automático (5 min; un intervalo menor puede hacer que Fail2Ban o Imunify360 bloqueen la IP del dashboard).
 -   `components/dashboard/`: Componentes principales como `DomainsTable`, `DomainCard` y `ServerStatus`.
 -   `pages/`: Vistas de la aplicación (Panel, Dominios, SSL, Servidor, Configuración, Perfil, Ayuda).
 -   `types/domain.ts`: Definiciones de TypeScript para los modelos de datos.
