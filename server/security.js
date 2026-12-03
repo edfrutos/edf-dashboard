@@ -1,13 +1,18 @@
 /**
- * Acceso al proxy: autenticación HTTP Basic y dirección de escucha.
+ * Acceso al proxy: autenticación HTTP Basic, dirección de escucha y TLS.
  *
  * - DASHBOARD_USER + DASHBOARD_PASSWORD: si están definidas, todas las rutas
  *   (API y frontend) exigen esas credenciales, salvo /api/health.
  * - HOST: interfaz de escucha. Por defecto 127.0.0.1 (solo este equipo).
- *   Para exponer el panel en la red (HOST=0.0.0.0, una IP de LAN…) las
- *   credenciales son obligatorias: sin ellas el servidor no arranca.
+ * - Fuera de loopback (HOST=0.0.0.0, una IP de LAN…) son obligatorias las
+ *   credenciales Y TLS (TLS_CERT_FILE + TLS_KEY_FILE): Basic por HTTP en claro
+ *   expondría la contraseña. Sin ambas cosas el servidor no arranca.
+ *   Alternativa: dejar HOST en loopback y publicar detrás de un proxy HTTPS.
  */
 import crypto from 'crypto';
+import fs from 'fs';
+import http from 'http';
+import https from 'https';
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
 const PUBLIC_PATHS = new Set(['/api/health']);
@@ -28,29 +33,54 @@ function getCredentials() {
   return { user, password };
 }
 
+function fail(logPrefix, message) {
+  console.error(`${logPrefix} ${message}`);
+  process.exit(1);
+}
+
+/** Lee TLS_CERT_FILE/TLS_KEY_FILE. Devuelve null si no están configurados. */
+function loadTlsOptions(logPrefix) {
+  const certFile = process.env.TLS_CERT_FILE;
+  const keyFile = process.env.TLS_KEY_FILE;
+  if (!certFile && !keyFile) return null;
+  if (!certFile || !keyFile) fail(logPrefix, 'Define TLS_CERT_FILE y TLS_KEY_FILE juntos.');
+  try {
+    return { cert: fs.readFileSync(certFile), key: fs.readFileSync(keyFile) };
+  } catch (err) {
+    fail(logPrefix, `No se pudo leer el certificado TLS: ${err.message}`);
+  }
+}
+
 /**
- * Devuelve la dirección de escucha o termina el proceso si la configuración
- * expondría el panel en la red sin autenticación.
+ * Valida la configuración de acceso y devuelve { host, tls }.
+ * Termina el proceso si el panel quedaría expuesto en la red sin autenticación o sin TLS.
  */
-export function resolveListenHost(logPrefix = '[edf-dashboard]') {
+export function resolveListenConfig(logPrefix = '[edf-dashboard]') {
   const host = (process.env.HOST || '127.0.0.1').trim();
   const credentials = getCredentials();
+  const tls = loadTlsOptions(logPrefix);
 
-  if (!LOOPBACK_HOSTS.has(host) && !credentials) {
-    console.error(
-      `${logPrefix} HOST=${host} expone el panel en la red. ` +
-        'Define DASHBOARD_USER y DASHBOARD_PASSWORD en .env o quita HOST para escuchar solo en local.'
-    );
-    process.exit(1);
+  if (!LOOPBACK_HOSTS.has(host)) {
+    if (!credentials) {
+      fail(logPrefix, `HOST=${host} expone el panel en la red. Define DASHBOARD_USER y DASHBOARD_PASSWORD, o quita HOST para escuchar solo en local.`);
+    }
+    if (!tls) {
+      fail(logPrefix, `HOST=${host} exige TLS (las credenciales Basic viajarían en claro por HTTP). Define TLS_CERT_FILE y TLS_KEY_FILE, o deja HOST en local y publica detrás de un proxy HTTPS.`);
+    }
   }
 
   if (!credentials) {
-    console.warn(
-      `${logPrefix} Sin DASHBOARD_USER/DASHBOARD_PASSWORD: acceso sin autenticación, solo desde ${host}.`
-    );
+    console.warn(`${logPrefix} Sin DASHBOARD_USER/DASHBOARD_PASSWORD: acceso sin autenticación, solo desde ${host}.`);
   }
 
-  return host;
+  return { host, tls };
+}
+
+/** Crea el servidor HTTP o HTTPS para la app y empieza a escuchar. */
+export function listen(app, { port, host, tls }, onListening) {
+  const server = tls ? https.createServer(tls, app) : http.createServer(app);
+  server.listen(port, host, () => onListening?.(tls ? 'https' : 'http'));
+  return server;
 }
 
 /** Middleware de autenticación HTTP Basic. Sin credenciales configuradas no hace nada. */

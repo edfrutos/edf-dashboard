@@ -19,6 +19,7 @@ const sslStatusConfig: Record<SSLStatus, { label: string; className: string }> =
   expiring: { label: 'Próximo a vencer', className: 'bg-warning/20 text-warning border-warning/30' },
   expired: { label: 'Certificado vencido', className: 'bg-destructive/20 text-destructive border-destructive/30' },
   untrusted: { label: 'No confiable', className: 'bg-destructive/20 text-destructive border-destructive/30' },
+  unknown: { label: 'Comprobación fallida', className: 'bg-muted text-muted-foreground border-dashed border-muted-foreground/40' },
   none: { label: 'Sin certificado', className: 'bg-muted text-muted-foreground border-muted' },
 };
 

@@ -9,7 +9,7 @@ export interface DomainSort {
 }
 
 const STATUS_ORDER: Record<string, number> = { active: 0, pending: 1, inactive: 2, expired: 3 };
-const SSL_ORDER: Record<string, number> = { valid: 0, expiring: 1, none: 2, untrusted: 3, expired: 4 };
+const SSL_ORDER: Record<string, number> = { valid: 0, expiring: 1, unknown: 2, none: 3, untrusted: 4, expired: 5 };
 
 /** Siguiente orden al pulsar una columna: misma columna asc → desc; si no, asc. */
 export function nextSort(current: DomainSort | null, column: DomainSortColumn): DomainSort {

@@ -6,7 +6,7 @@ import 'dotenv/config';
 import express from 'express';
 import ViteExpress from 'vite-express';
 import { appRouter } from './routes/app.js';
-import { basicAuth, resolveListenHost } from './security.js';
+import { basicAuth, listen, resolveListenConfig } from './security.js';
 
 process.on('uncaughtException', (err) => {
   console.error('[edf-dashboard] Uncaught exception:', err);
@@ -19,7 +19,7 @@ process.on('unhandledRejection', (reason, promise) => {
 
 const app = express();
 const PORT = process.env.PORT || 4080;
-const HOST = resolveListenHost();
+const { host: HOST, tls: TLS } = resolveListenConfig();
 
 // Autenticación antes de cualquier ruta (API y frontend servido por Vite)
 app.use(basicAuth());
@@ -28,9 +28,9 @@ app.use(express.json());
 // API (antes de Vite para que tenga prioridad)
 app.use('/api', appRouter);
 
-// Por defecto solo local; HOST=0.0.0.0 (con credenciales) para acceso por red
-const server = app.listen(PORT, HOST, () => {
-  console.log(`[edf-dashboard] Servidor en http://localhost:${PORT} (escuchando en ${HOST})`);
+// Por defecto solo local; fuera de loopback exige credenciales y TLS (ver security.js)
+const server = listen(app, { port: PORT, host: HOST, tls: TLS }, (scheme) => {
+  console.log(`[edf-dashboard] Servidor en ${scheme}://localhost:${PORT} (escuchando en ${HOST})`);
 });
 
 ViteExpress.bind(app, server);

@@ -42,6 +42,7 @@ const FILTER_SSL: { value: 'all' | SSLStatus; label: string }[] = [
   { value: 'expiring', label: 'Próximo a vencer' },
   { value: 'expired', label: 'Certificado vencido' },
   { value: 'untrusted', label: 'No confiable' },
+  { value: 'unknown', label: 'Comprobación fallida' },
   { value: 'none', label: 'Sin certificado' },
 ];
 

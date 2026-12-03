@@ -3,7 +3,7 @@ import { DomainCard } from '@/components/dashboard/DomainCard';
 import { StatusBadge } from '@/components/dashboard/StatusBadge';
 import { mockDomains } from '@/data/mockData';
 import { useDomains, useForceMockData, useConfig } from '@/api/queries';
-import { Shield, ShieldCheck, ShieldAlert, ShieldX, ShieldOff, ShieldQuestion, LayoutGrid, List, Loader2, Search } from 'lucide-react';
+import { Shield, ShieldCheck, ShieldAlert, ShieldX, ShieldOff, ShieldQuestion, ShieldEllipsis, LayoutGrid, List, Loader2, Search } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
 import { useState, useMemo } from 'react';
@@ -45,6 +45,7 @@ const SSL_FILTERS: { value: SSLStatus | 'all'; label: string; icon: typeof Shiel
   { value: 'expiring', label: 'Por vencer', icon: ShieldAlert },
   { value: 'expired', label: 'Vencidos', icon: ShieldX },
   { value: 'untrusted', label: 'No confiables', icon: ShieldQuestion },
+  { value: 'unknown', label: 'Comprobación fallida', icon: ShieldEllipsis },
   { value: 'none', label: 'Sin certificado', icon: ShieldOff },
 ];
 
@@ -82,14 +83,20 @@ function SSLCertificatesTable({ domains }: SSLCertificatesTableProps) {
                   <StatusBadge
                     status={domain.sslStatus}
                     type="ssl"
-                    title={domain.sslError ? `Error de validación TLS: ${domain.sslError}` : undefined}
+                    title={
+                      domain.sslError
+                        ? domain.sslStatus === 'unknown'
+                          ? `No se pudo comprobar el certificado: ${domain.sslError}`
+                          : `Error de validación TLS: ${domain.sslError}`
+                        : undefined
+                    }
                   />
                 </TableCell>
                 <TableCell className="font-mono text-sm">
                   {formatDate(domain.sslExpiry)}
                 </TableCell>
                 <TableCell>
-                  {domain.sslStatus === 'none' ? (
+                  {domain.sslStatus === 'none' || domain.sslStatus === 'unknown' ? (
                     <span className="text-muted-foreground">—</span>
                   ) : (
                     <span

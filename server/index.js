@@ -2,7 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import { appRouter } from './routes/app.js';
-import { basicAuth, resolveListenHost } from './security.js';
+import { basicAuth, listen, resolveListenConfig } from './security.js';
 
 process.on('uncaughtException', (err) => {
   console.error('[edf-dashboard] Uncaught exception:', err);
@@ -16,7 +16,7 @@ process.on('unhandledRejection', (reason, promise) => {
 const app = express();
 const PORT = process.env.PORT || 3001;
 
-const HOST = resolveListenHost();
+const { host: HOST, tls: TLS } = resolveListenConfig();
 
 // CORS solo para los orígenes permitidos (antes: cualquier web podía leer la API)
 const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:4080,http://localhost:5173')
@@ -30,8 +30,8 @@ app.use(express.json());
 
 app.use('/api', appRouter);
 
-const server = app.listen(PORT, HOST, () => {
-  console.log(`[edf-dashboard] API proxy running at http://localhost:${PORT} (listening on ${HOST})`);
+const server = listen(app, { port: PORT, host: HOST, tls: TLS }, (scheme) => {
+  console.log(`[edf-dashboard] API proxy running at ${scheme}://localhost:${PORT} (listening on ${HOST})`);
 });
 
 server.on('error', (err) => {

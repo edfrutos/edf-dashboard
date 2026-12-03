@@ -2,6 +2,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Domain } from '@/types/domain';
+import { formatGb } from '@/lib/format';
 import { StatusBadge } from './StatusBadge';
 import { useConfig } from '@/api/queries';
 import {
@@ -203,7 +204,7 @@ export function DomainCard({ domain }: DomainCardProps) {
           <span className="font-mono text-primary">
             {(domain.bandwidth ?? 0) > 0 ? (
               <span title={domain.sharedStats ? 'Tráfico de toda la suscripción, compartido con su dominio principal' : undefined}>
-                {domain.bandwidth} GB{domain.sharedStats && <span className="text-muted-foreground">*</span>}
+                {formatGb(domain.bandwidth)}{domain.sharedStats && <span className="text-muted-foreground">*</span>}
               </span>
             ) : NO_DATO}
           </span>

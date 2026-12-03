@@ -20,6 +20,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
+import { formatGb } from '@/lib/format';
 import { nextSort, sortDomains, type DomainSort, type DomainSortColumn } from '@/lib/domainSort';
 
 const NO_DATO = 'N/D';
@@ -153,7 +154,7 @@ export function DomainsTable({ domains, sort, onSortChange }: DomainsTableProps)
                 <TableCell className="font-mono text-sm text-primary">
                   {(domain.bandwidth ?? 0) > 0 ? (
                     <span title={domain.sharedStats ? 'Tráfico de toda la suscripción, compartido con su dominio principal' : undefined}>
-                      {domain.bandwidth} GB{domain.sharedStats && <span className="text-muted-foreground">*</span>}
+                      {formatGb(domain.bandwidth)}{domain.sharedStats && <span className="text-muted-foreground">*</span>}
                     </span>
                   ) : NO_DATO}
                 </TableCell>

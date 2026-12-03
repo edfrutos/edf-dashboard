@@ -1,6 +1,10 @@
 export type DomainStatus = 'active' | 'inactive' | 'expired' | 'pending';
-/** untrusted: el certificado no valida (autofirmado, CA desconocida, nombre distinto…) */
-export type SSLStatus = 'valid' | 'expiring' | 'expired' | 'untrusted' | 'none';
+/**
+ * untrusted: el certificado no valida (autofirmado, CA desconocida, nombre distinto…)
+ * unknown: la comprobación no pudo completarse (timeout, DNS…); causa en sslError
+ * none: conexión completada sin certificado
+ */
+export type SSLStatus = 'valid' | 'expiring' | 'expired' | 'untrusted' | 'unknown' | 'none';
 
 export interface Domain {
   id: string;
@@ -9,7 +13,7 @@ export interface Domain {
   status: DomainStatus;
   sslStatus: SSLStatus;
   sslExpiry: string;
-  /** Código del error de validación TLS cuando sslStatus es 'untrusted' (p. ej. DEPTH_ZERO_SELF_SIGNED_CERT) */
+  /** Causa cuando sslStatus es 'untrusted' (p. ej. DEPTH_ZERO_SELF_SIGNED_CERT) o 'unknown' (p. ej. TIMEOUT) */
   sslError?: string;
   domainExpiry: string;
   diskUsage: number; // MB

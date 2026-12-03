@@ -100,8 +100,10 @@ function extractDiskAndBandwidth(details) {
     0;
   // Plesk informa el tráfico en bytes (igual que stat.traffic en la XML API).
   // Convertir siempre: el umbral anterior (> 1e9) dejaba valores pequeños en bytes etiquetados como GB.
+  // Sin redondear: el redondeo por fila hacía que el tráfico pequeño sumara 0 en el total.
+  // La UI redondea al mostrar.
   const raw = parseInt(trafficBytes, 10) || 0;
-  const bandwidthGb = Math.round((raw / (1024 * 1024 * 1024)) * 100) / 100;
+  const bandwidthGb = raw / (1024 * 1024 * 1024);
   return { diskUsage, diskQuota, bandwidth: bandwidthGb };
 }
 

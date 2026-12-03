@@ -7,6 +7,7 @@ import { mockDomains, mockServerStats } from '@/data/mockData';
 import { useDomains, useServerStats, useForceMockData } from '@/api/queries';
 import { Globe, Shield, AlertTriangle, Activity, LayoutGrid, List, Loader2 } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { formatGb } from '@/lib/format';
 
 export default function Index() {
   const forceMock = useForceMockData();
@@ -103,7 +104,7 @@ export default function Index() {
           />
           <StatsCard
             title="Ancho de Banda"
-            value={`${totalBandwidth.toFixed(1)} GB`}
+            value={formatGb(totalBandwidth)}
             subtitle="este mes"
             icon={Activity}
             variant="default"

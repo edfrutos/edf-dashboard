@@ -109,8 +109,8 @@ export function ServerStatus({ stats }: ServerStatusProps) {
             tooltip={stats.cpuUsage === null
               ? 'Sin datos: configura PLESK_USER y PLESK_PASSWORD en el .env del servidor para obtener métricas vía XML API.'
               : stats.cpuUsageNote === 'estimated'
-              ? 'Valor aproximado: se asumen 4 núcleos. Define PLESK_CPU_CORES en el .env del servidor (resultado de nproc por SSH).'
-              : 'Carga media del último minuto dividida entre los núcleos del servidor (PLESK_CPU_CORES), según la API XML de Plesk.'}
+              ? 'Estimación a partir de la carga media del último minuto dividida entre PLESK_CPU_CORES (modo PLESK_CPU_FORMAT=load). No es la utilización exacta de CPU.'
+              : 'Uso medio de CPU del último minuto, en %, según la API XML de Plesk.'}
           />
           <UsageBar 
             label="RAM" 

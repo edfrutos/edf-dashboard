@@ -2,6 +2,9 @@ import tls from 'tls';
 
 const SSL_CHECK_TIMEOUT = 8000;
 
+/** Comprobación que no pudo completarse: estado desconocido, con la causa. */
+const unknown = (error) => ({ status: 'unknown', expiry: '', error });
+
 /**
  * Obtiene la información del certificado SSL conectando por HTTPS al dominio.
  * La API REST de Plesk no expone datos de certificados, así que usamos la conexión TLS real.
@@ -9,8 +12,13 @@ const SSL_CHECK_TIMEOUT = 8000;
  * Se conecta con rejectUnauthorized: false para poder leer también certificados
  * inválidos, pero comprueba socket.authorized: un certificado que no valida
  * (autofirmado, CA desconocida, nombre que no coincide…) se marca 'untrusted'.
- * @returns {{ status: 'valid'|'expiring'|'expired'|'untrusted'|'none', expiry: string, error?: string }}
+ *
+ * 'none' solo se usa cuando la conexión TLS se completa y no hay certificado.
+ * Si la comprobación no puede completarse (timeout, DNS, conexión rechazada…) el
+ * resultado es 'unknown' con la causa en `error`: no sabemos si hay certificado.
+ * @returns {{ status: 'valid'|'expiring'|'expired'|'untrusted'|'unknown'|'none', expiry: string, error?: string }}
  */
+
 export function getCertificateInfo(hostname) {
   return new Promise((resolve) => {
     if (!hostname || typeof hostname !== 'string') {
@@ -38,7 +46,7 @@ export function getCertificateInfo(hostname) {
             const expDate = new Date(cert.valid_to);
             if (isNaN(expDate.getTime())) {
               socket.destroy();
-              resolve({ status: 'none', expiry: '' });
+              resolve(unknown('INVALID_EXPIRY_DATE'));
               return;
             }
             const daysLeft = (expDate - new Date()) / (1000 * 60 * 60 * 24);
@@ -60,25 +68,25 @@ export function getCertificateInfo(hostname) {
             socket.destroy();
             resolve({ status: 'none', expiry: '' });
           }
-        } catch {
+        } catch (err) {
           socket.destroy();
-          resolve({ status: 'none', expiry: '' });
+          resolve(unknown(err?.code || 'CHECK_FAILED'));
         }
       }
     );
 
-    socket.on('error', () => {
+    socket.on('error', (err) => {
       try {
         socket.destroy();
       } catch {}
-      resolve({ status: 'none', expiry: '' });
+      resolve(unknown(err?.code || 'CONNECTION_ERROR'));
     });
 
     socket.setTimeout(SSL_CHECK_TIMEOUT, () => {
       try {
         socket.destroy();
       } catch {}
-      resolve({ status: 'none', expiry: '' });
+      resolve(unknown('TIMEOUT'));
     });
   });
 }
