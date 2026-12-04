@@ -1,4 +1,4 @@
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { DomainCard } from '@/components/dashboard/DomainCard';
 import { DomainsTable } from '@/components/dashboard/DomainsTable';
