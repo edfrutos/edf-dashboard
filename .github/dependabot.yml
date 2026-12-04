@@ -21,3 +21,11 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # Los tipos deben coincidir con la versión de Node que se usa (22 LTS).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # Tailwind 4 cambia la configuración (CSS-first) y afecta a shadcn/ui:
+      # migración planificada aparte, no como actualización automática.
+      - dependency-name: "tailwindcss"
+        update-types: ["version-update:semver-major"]
