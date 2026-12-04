@@ -15,6 +15,7 @@ npm run dev          # Servidor unificado (frontend + API) en http://localhost:4
 npm run dev:server   # Solo el backend Express en puerto 3001
 npm run build        # Build de producción en dist/
 npm run lint         # ESLint
+npm run typecheck    # TypeScript (app + node) sin emitir
 npm run test         # Tests unitarios con Vitest (una sola pasada)
 npm run test:watch   # Tests unitarios en modo watch
 npm run test:e2e     # Tests E2E con Playwright (arranca el servidor solo si no está activo)
