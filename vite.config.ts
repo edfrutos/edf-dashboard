@@ -1,10 +1,9 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
-import { componentTagger } from "lovable-tagger";
 
 // https://vitejs.dev/config/
-export default defineConfig(({ mode }) => ({
+export default defineConfig({
   // Solo loopback: la API no lleva autenticación por defecto y este proxy la reenviaría.
   // Para acceso remoto usa el servidor unificado (npm run dev) con credenciales y TLS.
   server: {
@@ -25,10 +24,10 @@ export default defineConfig(({ mode }) => ({
     host: "127.0.0.1",
     proxy: {},
   },
-  plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),
+  plugins: [react()],
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),
     },
   },
-}));
+});
