@@ -1,0 +1,23 @@
+# Dependabot: actualizaciones de versión de npm.
+# Las alertas y los PR de seguridad están activados en Settings → Code security
+# y funcionan aunque este fichero no exista.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: Europe/Madrid
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    labels:
+      - dependencies
+    groups:
+      # Un único PR semanal con todas las subidas menores y de parche.
+      menores-y-parches:
+        update-types:
+          - minor
+          - patch
