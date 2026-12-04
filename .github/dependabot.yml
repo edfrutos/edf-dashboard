@@ -16,6 +16,13 @@ updates:
     labels:
       - dependencies
     groups:
+      # react, react-dom y sus tipos deben ir siempre en la misma versión.
+      react:
+        patterns:
+          - "react"
+          - "react-dom"
+          - "@types/react"
+          - "@types/react-dom"
       # Un único PR semanal con todas las subidas menores y de parche.
       menores-y-parches:
         update-types:

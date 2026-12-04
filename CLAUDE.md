@@ -46,7 +46,7 @@ Primera vez con Playwright: `npx playwright install` (descarga navegadores).
 
 ### Tests
 
-- **Unitarios** (`src/test/`): Vitest + jsdom + Testing Library. Los tests van en `src/**/*.{test,spec}.{ts,tsx}`.
+- **Unitarios** (`src/test/`): Vitest + jsdom + jest-dom. Los tests van en `src/**/*.{test,spec}.{ts,tsx}`.
 - **E2E** (`e2e/`): Playwright contra `http://localhost:4080`. Los mocks de API se definen en `e2e/fixtures/api-mock.ts`.
 
 ## Variables de entorno (`.env`)

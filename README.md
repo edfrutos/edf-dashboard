@@ -1,110 +1,60 @@
-# Welcome to your Lovable project
+# EDF Dashboard
 
-## Project info
+[![CI](https://github.com/edfrutos/edf-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/edfrutos/edf-dashboard/actions/workflows/ci.yml)
 
-**URL**: <https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID>
+Panel de administración para servidores **Plesk**: dominios, certificados SSL, tráfico y estado del servidor (CPU, RAM, disco, servicios). Si Plesk no está configurado o no responde, muestra datos de ejemplo.
 
-## How can I edit this code?
+**Stack:** React 18 + TypeScript, Vite, Tailwind CSS, shadcn/ui, TanStack Query · Express 5 como proxy hacia las API REST y XML de Plesk.
 
-There are several ways of editing your application.
-**Use Lovable**
+## Puesta en marcha
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and start prompting.
-
-Changes made via Lovable will be committed automatically to this repo.
-**Use your preferred IDE**
-
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
-
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Follow these steps:
+Requisitos: Node.js 22.22 o superior.
 
 ```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
+npm install
+cp .env.example .env   # y rellena los datos de tu Plesk
+npm run dev            # frontend + API en http://localhost:4080
 ```
 
-## Integración con Plesk
+Variables mínimas en `.env`:
 
-El dashboard puede mostrar datos en vivo desde tu servidor Plesk. Para activarlo:
+```sh
+PLESK_URL=https://tu-servidor:8443
+PLESK_API_KEY=tu-api-key        # REST v2: dominios y SSL
+PLESK_USER=admin                # XML API: CPU, RAM, disco, servicios
+PLESK_PASSWORD=tu-password
+```
 
-1. **Configura las variables de entorno** en `.env`:
+El resto de opciones (TLS autofirmado, formato de CPU, servicios detenidos a propósito, acceso desde la red con autenticación y HTTPS…) están documentadas en [`.env.example`](.env.example).
 
-   ```sh
-   PLESK_URL=https://tu-servidor.plesk.page:8443
-   PLESK_API_KEY=tu-api-key-de-plesk
-   ```
-
-2. **Inicia el backend proxy** (en una terminal):
-
-   ```sh
-   npm run dev:server
-   ```
-
-3. **Inicia el frontend** (en otra terminal):
-
-   ```sh
-   npm run dev
-   ```
-
-   O usa ambos a la vez:
-
-   ```sh
-   npm run dev:all
-   ```
-
-Si el backend no está corriendo, el dashboard usará datos de ejemplo.
-
-**Probar conexión a Plesk:**
+**Probar la conexión con Plesk:**
 
 ```sh
 curl http://localhost:4080/api/plesk-test
 ```
 
-Si falla, revisa PLESK_URL, PLESK_API_KEY y que la API key no tenga restricción de IP.
+Si falla, revisa `PLESK_URL`, `PLESK_API_KEY` y que la API key no tenga restricción de IP.
 
-**CPU:** Plesk devuelve l1 en % (0-100). Se usa directamente y se limita a 100.
-**Edit a file directly in GitHub**
+## Comandos
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
-**Use GitHub Codespaces**
+| Comando | Qué hace |
+|---|---|
+| `npm run dev` | Servidor unificado (frontend + API) en el puerto 4080 |
+| `npm run dev:server` | Solo la API, en el puerto 3001 |
+| `npm run build` | Build de producción en `dist/` |
+| `npm run typecheck` | Comprobación de tipos (app y servidor) |
+| `npm run lint` | ESLint |
+| `npm test` | Tests unitarios (Vitest) |
+| `npm run test:e2e` | Tests E2E (Playwright; la primera vez: `npx playwright install chromium`) |
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+## Seguridad
 
-## What technologies are used for this project?
+- Las credenciales de Plesk nunca llegan al navegador: todo pasa por el proxy Express.
+- Por defecto el servidor solo escucha en `127.0.0.1`. Para exponerlo en la red son obligatorias las credenciales (`DASHBOARD_USER`/`DASHBOARD_PASSWORD`) y TLS (`TLS_CERT_FILE`/`TLS_KEY_FILE`); sin ellas no arranca.
 
-This project is built with:
+## Mantenimiento
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+- **CI** (GitHub Actions): tipos, lint, tests, build y E2E en cada PR y en cada push a `main`.
+- **Dependabot**: alertas y PR de seguridad automáticos, más un PR semanal (lunes) con las actualizaciones menores agrupadas.
 
-## How can I deploy this project?
-
-Simply open [Lovable](https://lovable.dev/projects/REPLACE_WITH_PROJECT_ID) and click on Share -> Publish.
-
-## Can I connect a custom domain to my Lovable project?
-
-Yes, you can!
-
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
-
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+Documentación para agentes y estado del proyecto: [`CLAUDE.md`](CLAUDE.md), [`NOTEBOOK.md`](NOTEBOOK.md).
