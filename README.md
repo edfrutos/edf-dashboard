@@ -4,7 +4,7 @@
 
 Panel de administración para servidores **Plesk**: dominios, certificados SSL, tráfico y estado del servidor (CPU, RAM, disco, servicios). Si Plesk no está configurado o no responde, muestra datos de ejemplo.
 
-**Stack:** React 19 + TypeScript, Vite, Tailwind CSS, shadcn/ui, TanStack Query · Express 5 como proxy hacia las API REST y XML de Plesk.
+**Stack:** React 19 + TypeScript, Vite, Tailwind CSS 4, shadcn/ui, TanStack Query · Express 5 como proxy hacia las API REST y XML de Plesk.
 
 ## Puesta en marcha
 

@@ -20,7 +20,7 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 
 ### Stack técnico
 
-- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS, shadcn/ui, TanStack Query
+- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS 4, shadcn/ui, TanStack Query
 - **Backend**: Express 5, Node.js
 - **API Plesk**: REST API v2 (HTTPS, API Key)
 

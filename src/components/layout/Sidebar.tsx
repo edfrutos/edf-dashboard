@@ -67,7 +67,7 @@ export function Sidebar() {
             <DialogTrigger asChild>
               <button
                 type="button"
-                className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-primary hover:bg-primary/90 transition-colors cursor-pointer"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary hover:bg-primary/90 transition-colors cursor-pointer"
                 title="Conectar por SSH"
               >
                 <Terminal className="h-5 w-5 text-primary-foreground" />

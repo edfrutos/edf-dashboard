@@ -1,61 +1,104 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* Solo se escanean el código y el HTML (no los .md del repo) */
+@import "tailwindcss" source(none);
+@source "../index.html";
+@source "./";
+@import "tw-animate-css";
 
-@layer base {
-  :root {
-    --background: 222 47% 6%;
-    --foreground: 210 40% 98%;
+/* Variables del tema (HSL sin hsl()); la app es solo modo oscuro. */
+:root {
+  --background: 222 47% 6%;
+  --foreground: 210 40% 98%;
 
-    --card: 222 47% 8%;
-    --card-foreground: 210 40% 98%;
+  --card: 222 47% 8%;
+  --card-foreground: 210 40% 98%;
 
-    --popover: 222 47% 8%;
-    --popover-foreground: 210 40% 98%;
+  --popover: 222 47% 8%;
+  --popover-foreground: 210 40% 98%;
 
-    --primary: 187 92% 50%;
-    --primary-foreground: 222 47% 6%;
+  --primary: 187 92% 50%;
+  --primary-foreground: 222 47% 6%;
 
-    --secondary: 222 30% 14%;
-    --secondary-foreground: 210 40% 98%;
+  --secondary: 222 30% 14%;
+  --secondary-foreground: 210 40% 98%;
 
-    --muted: 222 30% 14%;
-    --muted-foreground: 215 20% 55%;
+  --muted: 222 30% 14%;
+  --muted-foreground: 215 20% 55%;
 
-    --accent: 187 92% 50%;
-    --accent-foreground: 222 47% 6%;
+  --accent: 187 92% 50%;
+  --accent-foreground: 222 47% 6%;
 
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 210 40% 98%;
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 210 40% 98%;
 
-    --success: 142 71% 45%;
-    --success-foreground: 210 40% 98%;
+  --success: 142 71% 45%;
+  --success-foreground: 210 40% 98%;
 
-    --warning: 38 92% 50%;
-    --warning-foreground: 222 47% 6%;
+  --warning: 38 92% 50%;
+  --warning-foreground: 222 47% 6%;
 
-    --border: 222 30% 18%;
-    --input: 222 30% 18%;
-    --ring: 187 92% 50%;
+  --border: 222 30% 18%;
+  --input: 222 30% 18%;
+  --ring: 187 92% 50%;
 
-    --radius: 0.5rem;
+  --radius: 0.5rem;
 
-    --sidebar-background: 222 47% 5%;
-    --sidebar-foreground: 210 40% 85%;
-    --sidebar-primary: 187 92% 50%;
-    --sidebar-primary-foreground: 222 47% 6%;
-    --sidebar-accent: 222 30% 12%;
-    --sidebar-accent-foreground: 210 40% 98%;
-    --sidebar-border: 222 30% 15%;
-    --sidebar-ring: 187 92% 50%;
+  --sidebar-background: 222 47% 5%;
+  --sidebar-foreground: 210 40% 85%;
+  --sidebar-primary: 187 92% 50%;
+  --sidebar-primary-foreground: 222 47% 6%;
+  --sidebar-accent: 222 30% 12%;
+  --sidebar-accent-foreground: 210 40% 98%;
+  --sidebar-border: 222 30% 15%;
+  --sidebar-ring: 187 92% 50%;
+}
 
-    --chart-1: 187 92% 50%;
-    --chart-2: 142 71% 45%;
-    --chart-3: 38 92% 50%;
-    --chart-4: 0 72% 51%;
-    --chart-5: 262 83% 58%;
+/* Tokens de Tailwind a partir de las variables (antes en tailwind.config.ts) */
+@theme inline {
+  --font-sans: 'Inter', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-success: hsl(var(--success));
+  --color-success-foreground: hsl(var(--success-foreground));
+  --color-warning: hsl(var(--warning));
+  --color-warning-foreground: hsl(var(--warning-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-sidebar: hsl(var(--sidebar-background));
+  --color-sidebar-foreground: hsl(var(--sidebar-foreground));
+  --color-sidebar-primary: hsl(var(--sidebar-primary));
+  --color-sidebar-primary-foreground: hsl(var(--sidebar-primary-foreground));
+  --color-sidebar-accent: hsl(var(--sidebar-accent));
+  --color-sidebar-accent-foreground: hsl(var(--sidebar-accent-foreground));
+  --color-sidebar-border: hsl(var(--sidebar-border));
+  --color-sidebar-ring: hsl(var(--sidebar-ring));
+
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 4px);
+
+  --animate-pulse-glow: pulse-glow 2s ease-in-out infinite;
+  @keyframes pulse-glow {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
   }
 }
 
@@ -65,65 +108,48 @@
   }
 
   body {
-    @apply bg-background text-foreground antialiased;
-    font-family: 'Inter', sans-serif;
+    @apply bg-background text-foreground font-sans antialiased;
   }
 
-  .font-mono {
-    font-family: 'JetBrains Mono', monospace;
+  /* Tailwind 4 quitó el cursor de mano en botones; se mantiene el de v3 */
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
   }
 }
 
-@layer components {
-  .glow-primary {
-    box-shadow: 0 0 20px hsl(var(--primary) / 0.3);
-  }
-
-  .glow-success {
-    box-shadow: 0 0 12px hsl(var(--success) / 0.4);
-  }
-
-  .glow-warning {
-    box-shadow: 0 0 12px hsl(var(--warning) / 0.4);
-  }
-
-  .glow-destructive {
-    box-shadow: 0 0 12px hsl(var(--destructive) / 0.4);
-  }
-
-  .status-dot {
-    @apply w-2 h-2 rounded-full;
-  }
-
-  .status-dot-active {
-    @apply bg-success glow-success;
-  }
-
-  .status-dot-warning {
-    @apply bg-warning glow-warning;
-  }
-
-  .status-dot-inactive {
-    @apply bg-destructive glow-destructive;
-  }
-
-  .terminal-text {
-    @apply font-mono text-sm tracking-tight;
-  }
-
-  .card-hover {
-    @apply transition-all duration-200 hover:border-primary/30 hover:glow-primary;
-  }
+@utility glow-primary {
+  box-shadow: 0 0 20px hsl(var(--primary) / 0.3);
 }
 
-@layer utilities {
-  .animate-pulse-slow {
-    animation: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-  }
+@utility glow-success {
+  box-shadow: 0 0 12px hsl(var(--success) / 0.4);
+}
 
-  .gradient-border {
-    background: linear-gradient(var(--background), var(--background)) padding-box,
-                linear-gradient(135deg, hsl(var(--primary)), hsl(var(--accent))) border-box;
-    border: 1px solid transparent;
-  }
+@utility glow-warning {
+  box-shadow: 0 0 12px hsl(var(--warning) / 0.4);
+}
+
+@utility glow-destructive {
+  box-shadow: 0 0 12px hsl(var(--destructive) / 0.4);
+}
+
+@utility status-dot {
+  @apply h-2 w-2 rounded-full;
+}
+
+@utility status-dot-active {
+  @apply bg-success glow-success;
+}
+
+@utility status-dot-warning {
+  @apply bg-warning glow-warning;
+}
+
+@utility status-dot-inactive {
+  @apply bg-destructive glow-destructive;
+}
+
+@utility card-hover {
+  @apply transition-all duration-200 hover:border-primary/30 hover:glow-primary;
 }

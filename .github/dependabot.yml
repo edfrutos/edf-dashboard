@@ -23,6 +23,11 @@ updates:
           - "react-dom"
           - "@types/react"
           - "@types/react-dom"
+      # tailwindcss y su plugin de Vite deben ir siempre en la misma versión.
+      tailwind:
+        patterns:
+          - "tailwindcss"
+          - "@tailwindcss/*"
       # Un único PR semanal con todas las subidas menores y de parche.
       menores-y-parches:
         update-types:
@@ -31,10 +36,6 @@ updates:
     ignore:
       # Los tipos deben coincidir con la versión de Node que se usa (22 LTS).
       - dependency-name: "@types/node"
-        update-types: ["version-update:semver-major"]
-      # Tailwind 4 cambia la configuración (CSS-first) y afecta a shadcn/ui:
-      # migración planificada aparte, no como actualización automática.
-      - dependency-name: "tailwindcss"
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions

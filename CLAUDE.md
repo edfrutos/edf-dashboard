@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **EDF Dashboard** es un panel de administración web full-stack para servidores **Plesk**. Permite visualizar dominios, certificados SSL y métricas del servidor en tiempo real. Si el backend no está configurado, cae automáticamente a datos de ejemplo (`src/data/mockData.ts`).
 
-Stack: React 19 + TypeScript, Vite, Tailwind CSS, shadcn/ui, TanStack Query (frontend) · Express 5 + Node.js (backend proxy hacia la API de Plesk).
+Stack: React 19 + TypeScript, Vite, Tailwind CSS 4, shadcn/ui, TanStack Query (frontend) · Express 5 + Node.js (backend proxy hacia la API de Plesk).
 
 ## Comandos esenciales
 
