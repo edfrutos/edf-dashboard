@@ -35,3 +35,28 @@ test.describe('Página Dominios', () => {
     await expect(page.getByText(new RegExp(`${activeCount}.*dominios`))).toBeVisible({ timeout: 5000 });
   });
 });
+
+test.describe('Paginación de Dominios', () => {
+  test('cambiar la búsqueda vuelve a la página 1', async ({ page }) => {
+    await setupApiMock(page);
+    // 45 dominios → 3 páginas de 20 (la ruta registrada después tiene prioridad)
+    const many = Array.from({ length: 45 }, (_, i) => ({
+      ...mockDomains[0],
+      id: String(100 + i),
+      name: `dominio-${String(i + 1).padStart(2, '0')}.es`,
+    }));
+    await page.route('**/api/domains**', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(many) })
+    );
+    await page.goto('/dominios');
+    await expect(page.getByText('dominio-01.es')).toBeVisible();
+
+    await page.getByRole('button', { name: '3', exact: true }).click();
+    await expect(page.getByText('dominio-41.es')).toBeVisible();
+    await expect(page.getByText('dominio-01.es')).not.toBeVisible();
+
+    await page.getByPlaceholder('Buscar dominio...').fill('dominio');
+    await expect(page.getByText('dominio-01.es')).toBeVisible();
+    await expect(page.getByText('dominio-41.es')).not.toBeVisible();
+  });
+});

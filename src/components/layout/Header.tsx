@@ -12,7 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { cn } from '@/lib/utils';
 
 export function Header() {
@@ -21,10 +21,13 @@ export function Header() {
   const [searchParams] = useSearchParams();
   const qFromUrl = searchParams.get('q') ?? '';
   const [searchValue, setSearchValue] = useState(qFromUrl);
-
-  useEffect(() => {
+  // Si cambia ?q en la URL (navegación, atrás/adelante), el campo se sincroniza.
+  // Se ajusta durante el render en lugar de con un efecto (evita un render extra).
+  const [prevQ, setPrevQ] = useState(qFromUrl);
+  if (qFromUrl !== prevQ) {
+    setPrevQ(qFromUrl);
     setSearchValue(qFromUrl);
-  }, [qFromUrl]);
+  }
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();

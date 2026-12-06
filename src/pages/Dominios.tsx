@@ -15,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import type { Domain, DomainStatus, SSLStatus } from '@/types/domain';
 import { sortDomains, type DomainSort } from '@/lib/domainSort';
 import {
@@ -65,9 +65,13 @@ export default function Dominios() {
   const forceMock = useForceMockData();
   const { data: domains, isLoading: domainsLoading, isError: domainsError, error: domainsErrorObj } = useDomains();
 
-  useEffect(() => {
+  // Si cambia ?q en la URL (búsqueda del encabezado, atrás/adelante), el filtro se sincroniza.
+  // Se ajusta durante el render en lugar de con un efecto (evita un render extra).
+  const [prevQ, setPrevQ] = useState(qFromUrl);
+  if (qFromUrl !== prevQ) {
+    setPrevQ(qFromUrl);
     setSearch(qFromUrl);
-  }, [qFromUrl]);
+  }
 
   const handleSearchChange = (value: string) => {
     setSearch(value);
@@ -131,9 +135,13 @@ export default function Dominios() {
     [displayDomains, safePage]
   );
 
-  useEffect(() => {
+  // Volver a la página 1 cuando cambian los filtros, la búsqueda, el orden o el número de resultados.
+  const resetKey = JSON.stringify([displayDomains.length, filterEstado, filterSSL, filterSubdominios, search, sort]);
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
     setPage(1);
-  }, [displayDomains.length, filterEstado, filterSSL, filterSubdominios, search, sort]);
+  }
 
   const hasActiveFilters = filterEstado !== 'all' || filterSSL !== 'all' || filterSubdominios !== 'all';
 
