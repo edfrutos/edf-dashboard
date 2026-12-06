@@ -23,6 +23,14 @@ updates:
           - "react-dom"
           - "@types/react"
           - "@types/react-dom"
+      # eslint, @eslint/js y los plugins dependen unos de otros (peer deps):
+      # una subida mayor por separado no llega ni a instalarse.
+      eslint:
+        patterns:
+          - "eslint"
+          - "@eslint/*"
+          - "eslint-plugin-*"
+          - "typescript-eslint"
       # tailwindcss y su plugin de Vite deben ir siempre en la misma versión.
       tailwind:
         patterns:
