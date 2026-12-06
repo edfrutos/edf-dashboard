@@ -45,6 +45,10 @@ updates:
       # Los tipos deben coincidir con la versión de Node que se usa (22 LTS).
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # typescript-eslint 8 solo admite TypeScript < 6.1 (TS 7 es el compilador
+      # nativo en Go). Quitar esta regla cuando typescript-eslint lo admita.
+      - dependency-name: "typescript"
+        versions: [">=6.1.0"]
 
   - package-ecosystem: github-actions
     directory: /
