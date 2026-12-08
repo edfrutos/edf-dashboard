@@ -20,8 +20,9 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 
 ### Stack técnico
 
-- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS 4, shadcn/ui, TanStack Query
-- **Backend**: Express 5, Node.js
+- **Frontend**: React 19, TypeScript 6, Vite 8, Tailwind CSS 4, shadcn/ui, TanStack Query 5, React Router 8
+- **Backend**: Express 5, Node.js 22
+- **Calidad**: ESLint 10, Vitest 5 (unitarios), Playwright (E2E), GitHub Actions (CI), Dependabot (semanal)
 - **API Plesk**: REST API v2 (HTTPS, API Key)
 
 ---
@@ -59,6 +60,8 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
   - `getAdminUser()` — Usuario admin actual (Plesk o PLESK_USER)
 - [x] **Mapeo de datos**: Conversión de respuestas Plesk al formato del dashboard
 - [x] **Soporte TLS**: `PLESK_INSECURE_SKIP_TLS=1` para certificados autofirmados
+- [x] **Acceso al proxy** (`server/security.js`): Basic auth (`DASHBOARD_USER`/`DASHBOARD_PASSWORD`), escucha en `127.0.0.1` por defecto; fuera de loopback exige credenciales y TLS (`TLS_CERT_FILE`/`TLS_KEY_FILE`) o el proceso no arranca
+- [x] **Estado real de los servicios**: con `PLESK_SERVICES_EXPECTED_STOPPED` para los detenidos a propósito (p. ej. `fail2ban` si se usa Imunify360)
 
 ### 2.3 Integración Plesk
 
@@ -109,34 +112,40 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 - [x] **Ordenación**: En tabla de dominios (cabeceras clicables en DomainsTable)
 - [x] **Paginación**: 20 por página en tarjetas y tabla, controles prev/next y números
 - [x] **Tests E2E**: Playwright con API mock (intercept route), app.spec + dominios.spec
-- [ ] **Variables de entorno**: Documentar `VITE_API_URL` si se usa API en otro puerto
+- [x] **Carga bajo demanda**: cada página con `React.lazy` (code splitting)
+- [ ] **Variables de entorno**: Documentar `VITE_API_URL` en el README (solo figura en `CLAUDE.md` y `src/api/client.ts`)
 
 ### 3.5 Seguridad y despliegue
 
-- [ ] **API Key en frontend**: No exponer `PLESK_API_KEY` — el proxy backend ya evita esto
-- [ ] **HTTPS en producción**: Configurar certificado para el dashboard
-- [ ] **Autenticación**: Si el dashboard debe ser privado, añadir login
+- [x] **API Key en frontend**: `PLESK_API_KEY` y demás credenciales de Plesk solo viven en el backend; el frontend habla con el proxy
+- [x] **HTTPS en producción**: HTTPS nativo con `TLS_CERT_FILE` + `TLS_KEY_FILE`, o `HOST` local detrás de un proxy HTTPS
+- [x] **Autenticación**: HTTP Basic en `server/security.js`, obligatoria si `HOST` no es local
+- [ ] **Despliegue**: Documentar un despliegue de referencia (proceso persistente, proxy inverso, renovación del certificado)
 
 ### 3.6 Mejoras futuras sugeridas
 
 #### Prioridad alta
 
-- [ ] **Alertas SSL**: Notificaciones cuando un certificado vaya a expirar en <30 días
+- [ ] **Alertas SSL**: Notificaciones cuando un certificado vaya a expirar en <30 días (hoy solo hay badges y contador en el panel)
 - [ ] **Exportar datos**: Exportar dominios o métricas a CSV/Excel
-- [ ] **Tema claro/oscuro**: Selector de tema en lugar de solo oscuro
 
 #### Prioridad media
 
 - [ ] **Gráficas históricas**: CPU, RAM y disco en el tiempo (si hay datos históricos)
 - [ ] **Logs recientes**: Últimos accesos o errores del servidor
-- [ ] **Notificaciones reales**: Campana con alertas (SSL, dominios inactivos, etc.)
-- [ ] **CI/CD**: GitHub Actions para tests E2E y despliegue
+- [ ] **Notificaciones reales**: Campana con alertas (SSL, dominios inactivos, etc.); hoy muestra un placeholder
+- [ ] **Más tests unitarios**: Solo hay `domainSort` y `format`; faltan `server/` (mapeo Plesk, heurística CPU, `security.js`) y componentes
+- [ ] **CD**: Despliegue automático (la parte de CI ya está hecha)
 
 #### Prioridad baja
 
 - [ ] **Multi-servidor**: Gestionar varios Plesk desde un solo dashboard
 - [ ] **PWA**: Instalación como app y modo offline básico
 - [ ] **Dashboard personalizable**: Widgets configurables en el panel principal
+
+#### Descartado
+
+- ~~**Tema claro/oscuro**~~: La aplicación es solo de modo oscuro por decisión de diseño (ver `CLAUDE.md`)
 
 ---
 
@@ -155,6 +164,11 @@ curl http://localhost:4080/api/plesk-test
 # Build producción
 npm run build
 
+# Comprobaciones (las mismas que ejecuta el CI)
+npm run typecheck
+npm run lint
+npm test             # Vitest, una pasada
+
 # Tests E2E (Playwright, API mock). Primera vez: npx playwright install
 npm run test:e2e
 npm run test:e2e:ui   # Con interfaz
@@ -166,10 +180,15 @@ npm run test:e2e:ui   # Con interfaz
 
 ```text
 edf-dashboard/
+├── .github/
+│   ├── workflows/ci.yml   # Tipos, lint, Vitest, build y E2E en cada PR y push a main
+│   └── dependabot.yml     # Actualizaciones semanales de npm agrupadas
 ├── server/
 │   ├── dev-server.js      # Servidor unificado (Vite + Express)
 │   ├── index.js           # Solo API (modo separado)
+│   ├── security.js        # Basic auth, dirección de escucha y TLS
 │   ├── routes/
+│   │   ├── app.js         # Monta las rutas /api tras basicAuth()
 │   │   ├── domains.js     # /api/domains
 │   │   └── server.js      # /api/server
 │   └── services/
@@ -186,6 +205,7 @@ edf-dashboard/
 │   │   └── ui/            # shadcn components
 │   ├── data/
 │   │   └── mockData.ts    # Datos de ejemplo
+│   ├── test/              # Vitest: setup, domainSort, format
 │   ├── pages/
 │   │   ├── Index.tsx      # Dashboard
 │   │   ├── Dominios.tsx   # /dominios
@@ -200,7 +220,8 @@ edf-dashboard/
 ├── e2e/
 │   ├── fixtures/api-mock.ts   # Mocks API para tests
 │   ├── app.spec.ts            # Tests navegación
-│   └── dominios.spec.ts       # Tests lista, búsqueda, vista
+│   ├── dominios.spec.ts       # Tests lista, búsqueda, vista
+│   └── rutas.spec.ts          # Tests de todas las rutas
 ├── playwright.config.ts   # Config Playwright
 ├── .env                   # PLESK_URL, PLESK_API_KEY, PORT, etc.
 ├── README.md
@@ -251,6 +272,12 @@ edf-dashboard/
 | — | Auditoría web: AUDITORIA-WEB.md; corrección MD060 tablas markdown |
 | — | .gitignore: playwright-report/, test-results/; dejar de rastrear reportes generados por Playwright |
 | — | Puerto del servidor unificado: 3002 → 4080; refresco automático: 30 s → 5 min (un intervalo menor dispara Fail2Ban en Plesk) |
+| 2026-12-03 | Corrección de bugs de la revisión de Codex (incluida la adversarial); acceso al proxy con Basic auth y TLS (`server/security.js`) |
+| 2026-12-03 | Estado real de los servicios, `PLESK_SERVICES_EXPECTED_STOPPED` y documentación de Imunify360; retirada de datos personales |
+| 2026-12-03 – 12-07 | Subidas de versión mayor: Vite 8, React Router 7 → 8, ESLint 10, React 19, Tailwind CSS 4, TypeScript 6 |
+| 2026-12-04 | CI con GitHub Actions (tipos, lint, Vitest, build, E2E) y Dependabot semanal con grupos |
+| 2026-12-04 | Limpieza: código, dependencias y restos de plantilla sin uso; 3 errores de ESLint corregidos |
+| 2026-12-05 | Rendimiento: cada página se carga bajo demanda con `React.lazy` |
 
 ---
 
@@ -264,4 +291,4 @@ edf-dashboard/
 
 ### Última actualización
 
-Marzo 2026 — CPU mejorada, auditoría web, accesibilidad. Tests E2E (Playwright). .gitignore: playwright-report/, test-results/; reportes generados fuera de control de versiones.
+Diciembre 2026 — Seguridad del proxy, CI/Dependabot, subidas de versión mayor (React 19, Vite 8, Tailwind 4, TypeScript 6, React Router 8) y code splitting. Revisión del notebook: tareas de seguridad cerradas y tema claro descartado.
