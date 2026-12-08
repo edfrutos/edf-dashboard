@@ -2,7 +2,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Domain } from '@/types/domain';
-import { formatGb } from '@/lib/format';
+import { formatGb, formatMbAsGb } from '@/lib/format';
 import { StatusBadge } from './StatusBadge';
 import { useConfig } from '@/api/queries';
 import {
@@ -188,7 +188,7 @@ export function DomainCard({ domain }: DomainCardProps) {
             </div>
             <span className="font-mono text-muted-foreground">
               {hasDiskData
-                ? `${(diskUsage / 1000).toFixed(1)} GB / ${(diskQuota / 1000).toFixed(0)} GB`
+                ? `${formatMbAsGb(diskUsage)} / ${formatMbAsGb(diskQuota, 0)}`
                 : NO_DATO}
             </span>
           </div>

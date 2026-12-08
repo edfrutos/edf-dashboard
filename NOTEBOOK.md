@@ -137,7 +137,8 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 - [x] **Notificaciones**: La campana avisa de servicios detenidos (salvo `PLESK_SERVICES_EXPECTED_STOPPED`), certificados SSL y dominios expirados o que caducan en ≤ 30 días; críticos primero
 - [ ] **Dominios inactivos en la campana**: Hoy no se notifican (suelen estar suspendidos a propósito); requeriría una lista de exclusiones como la de servicios
 - [x] **Tests unitarios del servidor**: `server/test/` (seguridad, XML API, rutas); Vitest con proyectos `frontend` y `server`
-- [ ] **Tests de componentes**: Header, DomainsTable, ServerStatus con Testing Library
+- [x] **Tests de componentes**: `NotificationsMenu`, `DomainsTable` y `ServerStatus` con Testing Library + user-event
+- [ ] **Más tests de componentes**: `DomainCard`, páginas (`Dominios`, `SSL`) y `Header` (búsqueda, refresco)
 - [ ] **CD**: Despliegue automático (la parte de CI ya está hecha)
 
 #### Prioridad baja
@@ -211,7 +212,7 @@ edf-dashboard/
 │   ├── data/
 │   │   └── mockData.ts    # Datos de ejemplo
 │   ├── lib/               # domainSort, format, sslAlerts, notifications, csv, domainsCsv, statusLabels
-│   ├── test/              # Vitest (frontend): setup y tests de src/lib
+│   ├── test/              # Vitest (frontend): setup, tests de src/lib y de componentes
 │   ├── pages/
 │   │   ├── Index.tsx      # Dashboard
 │   │   ├── Dominios.tsx   # /dominios
@@ -290,6 +291,7 @@ edf-dashboard/
 | 2026-12-08 | Alertas SSL en la campana (el punto rojo ya no sale siempre); `/ssl` acepta `?q=` |
 | 2026-12-08 | Tests unitarios del servidor: 40 tests de `security.js`, `pleskXml.js` y rutas |
 | 2026-12-08 | Exportación de dominios a CSV; etiquetas de estado compartidas en `src/lib/statusLabels.ts` |
+| 2026-12-08 | Tests de componentes (Testing Library); el disco por dominio pasa de MB a GB con 1024, como el backend (antes 1000) |
 | 2026-12-08 | Guía de despliegue (`docs/despliegue.md`), `npm start` para producción y `VITE_API_URL` documentada |
 | 2026-12-08 | Campana ampliada: servicios detenidos y caducidad de dominios además de SSL (`src/lib/notifications.ts`, `NotificationsMenu`) |
 

@@ -20,7 +20,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
-import { formatGb } from '@/lib/format';
+import { formatGb, formatMbAsGb } from '@/lib/format';
 import { nextSort, sortDomains, type DomainSort, type DomainSortColumn } from '@/lib/domainSort';
 
 const NO_DATO = 'N/D';
@@ -147,7 +147,7 @@ export function DomainsTable({ domains, sort, onSortChange }: DomainsTableProps)
                   <div className="w-24 space-y-1">
                     {hasDiskData && <Progress value={diskPercentage} className="h-1.5" />}
                     <p className="font-mono text-xs text-muted-foreground">
-                      {hasDiskData ? `${(diskUsage / 1000).toFixed(1)} GB` : NO_DATO}
+                      {hasDiskData ? formatMbAsGb(diskUsage) : NO_DATO}
                     </p>
                   </div>
                 </TableCell>
