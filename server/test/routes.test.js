@@ -1,0 +1,212 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import express from 'express';
+import { getDomainById, getDomains, getServerInfo, getServerIps, PleskApiError } from '../services/plesk.js';
+import { getCertificateInfo, getCertificatesForDomains } from '../services/sslCertificate.js';
+import { getServerStatistics, getWebspaceStatsBatch } from '../services/pleskXml.js';
+import { appRouter } from '../routes/app.js';
+
+vi.mock('../services/plesk.js', async (importOriginal) => ({
+  PleskApiError: (await importOriginal()).PleskApiError,
+  getDomains: vi.fn(),
+  getDomainById: vi.fn(),
+  getServerInfo: vi.fn(),
+  getServerIps: vi.fn(),
+  getClients: vi.fn(),
+  getAdminUser: vi.fn(),
+}));
+vi.mock('../services/sslCertificate.js', () => ({
+  getCertificatesForDomains: vi.fn(),
+  getCertificateInfo: vi.fn(),
+}));
+vi.mock('../services/pleskXml.js', () => ({
+  getServerStatistics: vi.fn(),
+  getWebspaceStatsBatch: vi.fn(),
+}));
+
+let server;
+let baseUrl;
+
+beforeAll(async () => {
+  const app = express();
+  app.use('/api', appRouter);
+  await new Promise((resolve) => {
+    server = app.listen(0, '127.0.0.1', resolve);
+  });
+  baseUrl = `http://127.0.0.1:${server.address().port}/api`;
+});
+
+afterAll(() => new Promise((resolve) => server.close(resolve)));
+
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  getServerIps.mockResolvedValue(['10.0.0.1']);
+  getCertificatesForDomains.mockResolvedValue(new Map());
+  getWebspaceStatsBatch.mockResolvedValue(new Map());
+  getDomainById.mockResolvedValue([]);
+});
+
+afterEach(() => {
+  vi.resetAllMocks();
+  vi.unstubAllEnvs();
+});
+
+async function get(path) {
+  const res = await fetch(`${baseUrl}${path}`);
+  return { status: res.status, body: await res.json() };
+}
+
+describe('GET /api/domains', () => {
+  it('mapea dominios y subdominios de Plesk al formato del dashboard', async () => {
+    getDomains.mockResolvedValue([
+      { id: 1, name: 'ejemplo.es', status: 'active', created: '2024-01-01', base_domain_id: 0 },
+      { id: 2, name: 'blog.ejemplo.es', status: '16', created: '2024-02-01', base_domain_id: 1 },
+    ]);
+    getDomainById.mockImplementation(async (id) =>
+      id === 1 ? [{ id: 1, ip_addresses: [{ ipv4: '192.0.2.5' }] }] : [],
+    );
+    getCertificatesForDomains.mockResolvedValue(
+      new Map([
+        ['ejemplo.es', { status: 'valid', expiry: '2027-03-01' }],
+        ['blog.ejemplo.es', { status: 'untrusted', expiry: '2027-03-01', error: 'DEPTH_ZERO_SELF_SIGNED_CERT' }],
+      ]),
+    );
+    const subscription = { diskUsage: 500, diskQuota: 10240, bandwidth: 1.5, domainExpiry: '2027-06-30' };
+    getWebspaceStatsBatch.mockResolvedValue(new Map([['1', subscription], ['2', subscription]]));
+
+    const { status, body } = await get('/domains');
+    expect(status).toBe(200);
+    expect(body[0]).toMatchObject({
+      id: '1',
+      name: 'ejemplo.es',
+      ip: '192.0.2.5',
+      status: 'active',
+      sslStatus: 'valid',
+      sslExpiry: '2027-03-01',
+      domainExpiry: '2027-06-30',
+      diskUsage: 500,
+      bandwidth: 1.5,
+      isSubdomain: false,
+      subscriptionId: '1',
+      sharedStats: false,
+      pleskOverviewType: 'site',
+    });
+    expect(body[0]).not.toHaveProperty('sslError');
+    expect(body[1]).toMatchObject({
+      id: '2',
+      ip: '10.0.0.1', // sin IP propia: la primera del servidor
+      status: 'inactive', // 16 = suspendido
+      sslStatus: 'untrusted',
+      sslError: 'DEPTH_ZERO_SELF_SIGNED_CERT',
+      isSubdomain: true,
+      subscriptionId: '1',
+      sharedStats: true, // no sumar su tráfico con el de la suscripción
+      pleskOverviewType: 'domain',
+    });
+  });
+
+  it('sin estadísticas de la XML API convierte el tráfico de la REST de bytes a GB', async () => {
+    getDomains.mockResolvedValue([{ id: 3, name: 'b.es' }]);
+    getDomainById.mockResolvedValue([{ id: 3, stat: { traffic: 512 * 1024 ** 2 } }]);
+    const { body } = await get('/domains');
+    expect(body[0].bandwidth).toBe(0.5);
+    expect(body[0].sslStatus).toBe('none');
+  });
+
+  it('si falla el detalle de un dominio, lo devuelve igualmente con los datos básicos', async () => {
+    getDomains.mockResolvedValue([{ id: 4, name: 'c.es' }]);
+    getDomainById.mockRejectedValue(new Error('timeout'));
+    const { status, body } = await get('/domains');
+    expect(status).toBe(200);
+    expect(body).toHaveLength(1);
+    expect(body[0]).toMatchObject({ id: '4', ip: '10.0.0.1' });
+  });
+
+  it('responde 500 si Plesk no devuelve la lista', async () => {
+    getDomains.mockRejectedValue(new Error('No se puede conectar a Plesk (ECONNREFUSED)'));
+    const { status, body } = await get('/domains');
+    expect(status).toBe(500);
+    expect(body.message).toContain('ECONNREFUSED');
+  });
+});
+
+describe('GET /api/domains/:id', () => {
+  it('rechaza ids no numéricos sin llamar a Plesk', async () => {
+    const { status } = await get('/domains/..%2Fserver');
+    expect(status).toBe(400);
+    expect(getDomainById).not.toHaveBeenCalled();
+  });
+
+  it('responde 404 si Plesk no conoce el dominio', async () => {
+    getDomainById.mockRejectedValue(new PleskApiError('Plesk API error 404: not found', 404));
+    expect((await get('/domains/99')).status).toBe(404);
+  });
+
+  it('devuelve el dominio con su certificado real', async () => {
+    getDomainById.mockResolvedValue([{ id: 5, name: 'd.es' }]);
+    getCertificateInfo.mockResolvedValue({ status: 'expiring', expiry: '2026-12-20' });
+    const { status, body } = await get('/domains/5');
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ id: '5', sslStatus: 'expiring', sslExpiry: '2026-12-20' });
+    expect(getCertificateInfo).toHaveBeenCalledWith('d.es');
+  });
+});
+
+describe('GET /api/server', () => {
+  it('sin XML API las métricas van a null, nunca inventadas', async () => {
+    getServerInfo.mockResolvedValue({ hostname: 'srv.test', platform: 'Ubuntu', panel_version: '18.0.70' });
+    getServerStatistics.mockResolvedValue(null);
+    const { body } = await get('/server');
+    expect(body).toMatchObject({
+      hostname: 'srv.test',
+      os: 'Ubuntu',
+      pleskVersion: '18.0.70',
+      cpuUsage: null,
+      ramUsage: null,
+      diskUsage: null,
+      uptime: null,
+      services: null,
+      metricsAvailable: false,
+    });
+  });
+
+  it('acota la CPU y anula usos cuyo total Plesk no informó', async () => {
+    getServerInfo.mockResolvedValue({ hostname: 'srv.test' });
+    getServerStatistics.mockResolvedValue({
+      cpuUsage: 140, cpuUsageNote: 'estimated',
+      ramUsage: 3, ramTotal: 0,
+      diskUsage: 40, diskTotal: 100,
+      uptime: '2d', services: [],
+    });
+    const { body } = await get('/server');
+    expect(body).toMatchObject({
+      cpuUsage: 100,
+      cpuUsageNote: 'estimated',
+      ramUsage: null,
+      ramTotal: null,
+      diskUsage: 40,
+      diskTotal: 100,
+      metricsAvailable: true,
+    });
+  });
+
+  it('responde 500 si falla la API REST', async () => {
+    getServerInfo.mockRejectedValue(new Error('401'));
+    getServerStatistics.mockResolvedValue(null);
+    expect((await get('/server')).status).toBe(500);
+  });
+});
+
+describe('GET /api/config', () => {
+  it('deriva la base del panel y el host SSH de PLESK_URL', async () => {
+    vi.stubEnv('PLESK_URL', 'https://panel.ejemplo.es:8443/api/v2/');
+    expect((await get('/config')).body).toEqual({
+      pleskPanelBase: 'https://panel.ejemplo.es:8443',
+      sshHost: 'panel.ejemplo.es',
+    });
+  });
+
+  it('sin PLESK_URL no expone nada', async () => {
+    vi.stubEnv('PLESK_URL', '');
+    expect((await get('/config')).body).toEqual({ pleskPanelBase: null, sshHost: null });
+  });
+});
