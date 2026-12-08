@@ -4,7 +4,8 @@ import { DomainCard } from '@/components/dashboard/DomainCard';
 import { DomainsTable } from '@/components/dashboard/DomainsTable';
 import { mockDomains } from '@/data/mockData';
 import { useDomains, useForceMockData } from '@/api/queries';
-import { LayoutGrid, List, Loader2, Search } from 'lucide-react';
+import { Download, LayoutGrid, List, Loader2, Search } from 'lucide-react';
+import { toast } from 'sonner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -18,6 +19,8 @@ import {
 import { useState, useMemo } from 'react';
 import type { Domain, DomainStatus, SSLStatus } from '@/types/domain';
 import { sortDomains, type DomainSort } from '@/lib/domainSort';
+import { downloadCsv } from '@/lib/csv';
+import { domainsCsvFilename, domainsToCsv } from '@/lib/domainsCsv';
 import {
   Pagination,
   PaginationContent,
@@ -144,6 +147,17 @@ export default function Dominios() {
   }
 
   const hasActiveFilters = filterEstado !== 'all' || filterSSL !== 'all' || filterSubdominios !== 'all';
+  const usingSampleData = forceMock || domainsError;
+
+  // Exporta lo que se ve: búsqueda, filtros y orden aplicados, todas las páginas
+  const handleExport = () => {
+    if (displayDomains.length === 0) return;
+    downloadCsv(domainsCsvFilename(new Date(), usingSampleData), domainsToCsv(displayDomains));
+    const n = displayDomains.length;
+    toast.success(`${n} ${n === 1 ? 'dominio exportado' : 'dominios exportados'} a CSV`, {
+      description: usingSampleData ? 'Son datos de ejemplo: la API de Plesk no está disponible.' : undefined,
+    });
+  };
 
   return (
     <DashboardLayout>
@@ -156,6 +170,7 @@ export default function Dominios() {
               Gestiona y visualiza todos tus dominios
             </p>
           </div>
+          <div className="flex items-center gap-4">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             {domainsLoading ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -163,10 +178,22 @@ export default function Dominios() {
               <span className="status-dot status-dot-active" />
             )}
             <span title={domainsErrorObj?.message || ''}>
-              {forceMock || domainsError
+              {usingSampleData
                 ? 'Usando datos de ejemplo (API no disponible)'
                 : 'Datos en vivo desde Plesk'}
             </span>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            onClick={handleExport}
+            disabled={domainsLoading || displayDomains.length === 0}
+            title={hasActiveFilters || search.trim() ? 'Exporta los dominios filtrados (todas las páginas)' : 'Exporta todos los dominios'}
+          >
+            <Download className="h-4 w-4" />
+            Exportar CSV
+          </Button>
           </div>
         </div>
 

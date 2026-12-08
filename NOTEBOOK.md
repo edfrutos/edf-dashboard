@@ -126,15 +126,17 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 
 #### Prioridad alta
 
-- [ ] **Alertas SSL**: Notificaciones cuando un certificado vaya a expirar en <30 días (hoy solo hay badges y contador en el panel)
-- [ ] **Exportar datos**: Exportar dominios o métricas a CSV/Excel
+- [x] **Alertas SSL**: La campana lista certificados vencidos, no confiables y que vencen en ≤ 30 días; cada alerta abre `/ssl?q=<dominio>`
+- [x] **Exportar dominios a CSV**: Botón en `/dominios` que exporta lo filtrado (todas las páginas); formato para Excel en español (`;`, coma decimal, BOM UTF-8)
+- [ ] **Exportar métricas del servidor**: CPU, RAM, disco y servicios a CSV
 
 #### Prioridad media
 
 - [ ] **Gráficas históricas**: CPU, RAM y disco en el tiempo (si hay datos históricos)
 - [ ] **Logs recientes**: Últimos accesos o errores del servidor
-- [ ] **Notificaciones reales**: Campana con alertas (SSL, dominios inactivos, etc.); hoy muestra un placeholder
-- [ ] **Más tests unitarios**: Solo hay `domainSort` y `format`; faltan `server/` (mapeo Plesk, heurística CPU, `security.js`) y componentes
+- [ ] **Más notificaciones**: La campana ya avisa de SSL; faltan dominios inactivos/expirados y servicios detenidos
+- [x] **Tests unitarios del servidor**: `server/test/` (seguridad, XML API, rutas); Vitest con proyectos `frontend` y `server`
+- [ ] **Tests de componentes**: Header, DomainsTable, ServerStatus con Testing Library
 - [ ] **CD**: Despliegue automático (la parte de CI ya está hecha)
 
 #### Prioridad baja
@@ -187,6 +189,7 @@ edf-dashboard/
 │   ├── dev-server.js      # Servidor unificado (Vite + Express)
 │   ├── index.js           # Solo API (modo separado)
 │   ├── security.js        # Basic auth, dirección de escucha y TLS
+│   ├── test/              # Vitest (node): security, pleskXml, rutas
 │   ├── routes/
 │   │   ├── app.js         # Monta las rutas /api tras basicAuth()
 │   │   ├── domains.js     # /api/domains
@@ -205,7 +208,8 @@ edf-dashboard/
 │   │   └── ui/            # shadcn components
 │   ├── data/
 │   │   └── mockData.ts    # Datos de ejemplo
-│   ├── test/              # Vitest: setup, domainSort, format
+│   ├── lib/               # domainSort, format, sslAlerts, csv, domainsCsv, statusLabels
+│   ├── test/              # Vitest (frontend): setup y tests de src/lib
 │   ├── pages/
 │   │   ├── Index.tsx      # Dashboard
 │   │   ├── Dominios.tsx   # /dominios
@@ -221,7 +225,9 @@ edf-dashboard/
 │   ├── fixtures/api-mock.ts   # Mocks API para tests
 │   ├── app.spec.ts            # Tests navegación
 │   ├── dominios.spec.ts       # Tests lista, búsqueda, vista
-│   └── rutas.spec.ts          # Tests de todas las rutas
+│   ├── rutas.spec.ts          # Tests de todas las rutas
+│   ├── notificaciones.spec.ts # Campana de alertas SSL
+│   └── exportar.spec.ts       # Exportación CSV
 ├── playwright.config.ts   # Config Playwright
 ├── .env                   # PLESK_URL, PLESK_API_KEY, PORT, etc.
 ├── README.md
@@ -278,6 +284,9 @@ edf-dashboard/
 | 2026-12-04 | CI con GitHub Actions (tipos, lint, Vitest, build, E2E) y Dependabot semanal con grupos |
 | 2026-12-04 | Limpieza: código, dependencias y restos de plantilla sin uso; 3 errores de ESLint corregidos |
 | 2026-12-05 | Rendimiento: cada página se carga bajo demanda con `React.lazy` |
+| 2026-12-08 | Alertas SSL en la campana (el punto rojo ya no sale siempre); `/ssl` acepta `?q=` |
+| 2026-12-08 | Tests unitarios del servidor: 40 tests de `security.js`, `pleskXml.js` y rutas |
+| 2026-12-08 | Exportación de dominios a CSV; etiquetas de estado compartidas en `src/lib/statusLabels.ts` |
 
 ---
 
@@ -291,4 +300,4 @@ edf-dashboard/
 
 ### Última actualización
 
-Diciembre 2026 — Seguridad del proxy, CI/Dependabot, subidas de versión mayor (React 19, Vite 8, Tailwind 4, TypeScript 6, React Router 8) y code splitting. Revisión del notebook: tareas de seguridad cerradas y tema claro descartado.
+Diciembre 2026 — Seguridad del proxy, CI/Dependabot, subidas de versión mayor (React 19, Vite 8, Tailwind 4, TypeScript 6, React Router 8) y code splitting. Alertas SSL en la campana, tests unitarios del servidor y exportación de dominios a CSV.
