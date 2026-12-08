@@ -42,6 +42,7 @@ Si falla, revisa `PLESK_URL`, `PLESK_API_KEY` y que la API key no tenga restricc
 | `npm run dev` | Servidor unificado (frontend + API) en el puerto 4080 |
 | `npm run dev:server` | Solo la API, en el puerto 3001 |
 | `npm run build` | Build de producción en `dist/` |
+| `npm start` | Producción: sirve `dist/` y la API en el puerto 4080 (requiere `npm run build`) |
 | `npm run typecheck` | Comprobación de tipos (app y servidor) |
 | `npm run lint` | ESLint |
 | `npm test` | Tests unitarios (Vitest) |
@@ -51,6 +52,12 @@ Si falla, revisa `PLESK_URL`, `PLESK_API_KEY` y que la API key no tenga restricc
 
 - Las credenciales de Plesk nunca llegan al navegador: todo pasa por el proxy Express.
 - Por defecto el servidor solo escucha en `127.0.0.1`. Para exponerlo en la red son obligatorias las credenciales (`DASHBOARD_USER`/`DASHBOARD_PASSWORD`) y TLS (`TLS_CERT_FILE`/`TLS_KEY_FILE`); sin ellas no arranca.
+
+## Despliegue
+
+Para dejarlo funcionando de forma permanente (servicio systemd, nginx con HTTPS o HTTPS nativo, instalación en el propio servidor Plesk y actualizaciones), consulta [`docs/despliegue.md`](docs/despliegue.md).
+
+`VITE_API_URL` solo hace falta si el frontend y la API se publican en orígenes distintos; se fija al hacer la build. Detalles en la misma guía.
 
 ## Mantenimiento
 
