@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Bell, Search, RefreshCw, User, ShieldAlert, ShieldX } from 'lucide-react';
+import { Search, RefreshCw, User } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,20 +12,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { cn } from '@/lib/utils';
-import { useDomains, useForceMockData } from '@/api/queries';
-import { mockDomains } from '@/data/mockData';
-import { describeSslAlert, getSslAlerts, type SslAlert } from '@/lib/sslAlerts';
-
-/** Alertas que se listan en la campana; el resto se ve en /ssl. */
-const MAX_ALERTS_SHOWN = 8;
-
-function AlertIcon({ kind }: { kind: SslAlert['kind'] }) {
-  return kind === 'expiring'
-    ? <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
-    : <ShieldX className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden />;
-}
+import { NotificationsMenu } from './NotificationsMenu';
 
 export function Header() {
   const navigate = useNavigate();
@@ -50,16 +39,6 @@ export function Header() {
       navigate('/dominios');
     }
   };
-
-  // Alertas SSL: solo con datos reales (o el modo demo explícito). Si la API falla, las
-  // páginas muestran datos de ejemplo, pero avisar de certificados ficticios confundiría.
-  const forceMock = useForceMockData();
-  const { data: domains, isError: domainsError } = useDomains();
-  const sslAlerts = useMemo(
-    () => getSslAlerts(forceMock ? mockDomains : domains),
-    [forceMock, domains],
-  );
-  const alertCount = sslAlerts.length;
 
   const [refreshing, setRefreshing] = useState(false);
 
@@ -114,60 +93,7 @@ export function Header() {
           <RefreshCw className={cn('h-5 w-5', refreshing && 'animate-spin')} />
         </Button>
         
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="relative text-muted-foreground hover:text-foreground"
-              title="Notificaciones"
-              aria-label={alertCount > 0 ? `Notificaciones: ${alertCount} alertas SSL` : 'Notificaciones'}
-            >
-              <Bell className="h-5 w-5" />
-              {alertCount > 0 && (
-                <span
-                  className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-none text-destructive-foreground"
-                  aria-hidden
-                >
-                  {alertCount > 9 ? '9+' : alertCount}
-                </span>
-              )}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-80 bg-popover border-border">
-            <DropdownMenuLabel>Notificaciones</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {alertCount === 0 ? (
-              <div className="px-2 py-4 text-center text-sm text-muted-foreground">
-                {domainsError && !forceMock
-                  ? 'No se pudo comprobar el estado de los certificados'
-                  : 'No hay notificaciones nuevas'}
-              </div>
-            ) : (
-              <>
-                {sslAlerts.slice(0, MAX_ALERTS_SHOWN).map((alert) => (
-                  <DropdownMenuItem
-                    key={alert.domainId}
-                    className="items-start gap-2"
-                    onClick={() => navigate(`/ssl?q=${encodeURIComponent(alert.domainName)}`)}
-                  >
-                    <AlertIcon kind={alert.kind} />
-                    <div className="min-w-0">
-                      <p className="truncate font-medium">{alert.domainName}</p>
-                      <p className="text-xs text-muted-foreground">{describeSslAlert(alert)}</p>
-                    </div>
-                  </DropdownMenuItem>
-                ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem className="justify-center text-sm" onClick={() => navigate('/ssl')}>
-                  {alertCount > MAX_ALERTS_SHOWN
-                    ? `Ver las ${alertCount} alertas en SSL`
-                    : 'Ver certificados SSL'}
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <NotificationsMenu />
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

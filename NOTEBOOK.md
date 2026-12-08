@@ -134,7 +134,8 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 
 - [ ] **Gráficas históricas**: CPU, RAM y disco en el tiempo (si hay datos históricos)
 - [ ] **Logs recientes**: Últimos accesos o errores del servidor
-- [ ] **Más notificaciones**: La campana ya avisa de SSL; faltan dominios inactivos/expirados y servicios detenidos
+- [x] **Notificaciones**: La campana avisa de servicios detenidos (salvo `PLESK_SERVICES_EXPECTED_STOPPED`), certificados SSL y dominios expirados o que caducan en ≤ 30 días; críticos primero
+- [ ] **Dominios inactivos en la campana**: Hoy no se notifican (suelen estar suspendidos a propósito); requeriría una lista de exclusiones como la de servicios
 - [x] **Tests unitarios del servidor**: `server/test/` (seguridad, XML API, rutas); Vitest con proyectos `frontend` y `server`
 - [ ] **Tests de componentes**: Header, DomainsTable, ServerStatus con Testing Library
 - [ ] **CD**: Despliegue automático (la parte de CI ya está hecha)
@@ -204,11 +205,11 @@ edf-dashboard/
 │   │   └── queries.ts     # React Query hooks
 │   ├── components/
 │   │   ├── dashboard/     # DomainCard, DomainsTable, ServerStatus, StatsCard
-│   │   ├── layout/        # DashboardLayout, Header, Sidebar
+│   │   ├── layout/        # DashboardLayout, Header, NotificationsMenu, Sidebar
 │   │   └── ui/            # shadcn components
 │   ├── data/
 │   │   └── mockData.ts    # Datos de ejemplo
-│   ├── lib/               # domainSort, format, sslAlerts, csv, domainsCsv, statusLabels
+│   ├── lib/               # domainSort, format, sslAlerts, notifications, csv, domainsCsv, statusLabels
 │   ├── test/              # Vitest (frontend): setup y tests de src/lib
 │   ├── pages/
 │   │   ├── Index.tsx      # Dashboard
@@ -226,7 +227,7 @@ edf-dashboard/
 │   ├── app.spec.ts            # Tests navegación
 │   ├── dominios.spec.ts       # Tests lista, búsqueda, vista
 │   ├── rutas.spec.ts          # Tests de todas las rutas
-│   ├── notificaciones.spec.ts # Campana de alertas SSL
+│   ├── notificaciones.spec.ts # Campana de notificaciones
 │   └── exportar.spec.ts       # Exportación CSV
 ├── playwright.config.ts   # Config Playwright
 ├── .env                   # PLESK_URL, PLESK_API_KEY, PORT, etc.
@@ -287,6 +288,7 @@ edf-dashboard/
 | 2026-12-08 | Alertas SSL en la campana (el punto rojo ya no sale siempre); `/ssl` acepta `?q=` |
 | 2026-12-08 | Tests unitarios del servidor: 40 tests de `security.js`, `pleskXml.js` y rutas |
 | 2026-12-08 | Exportación de dominios a CSV; etiquetas de estado compartidas en `src/lib/statusLabels.ts` |
+| 2026-12-08 | Campana ampliada: servicios detenidos y caducidad de dominios además de SSL (`src/lib/notifications.ts`, `NotificationsMenu`) |
 
 ---
 
@@ -300,4 +302,4 @@ edf-dashboard/
 
 ### Última actualización
 
-Diciembre 2026 — Seguridad del proxy, CI/Dependabot, subidas de versión mayor (React 19, Vite 8, Tailwind 4, TypeScript 6, React Router 8) y code splitting. Alertas SSL en la campana, tests unitarios del servidor y exportación de dominios a CSV.
+Diciembre 2026 — Seguridad del proxy, CI/Dependabot, subidas de versión mayor (React 19, Vite 8, Tailwind 4, TypeScript 6, React Router 8) y code splitting. Notificaciones en la campana (SSL, servicios, dominios), tests unitarios del servidor y exportación de dominios a CSV.
