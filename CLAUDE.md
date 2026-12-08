@@ -14,6 +14,7 @@ Stack: React 19 + TypeScript, Vite, Tailwind CSS 4, shadcn/ui, TanStack Query (f
 npm run dev          # Servidor unificado (frontend + API) en http://localhost:4080
 npm run dev:server   # Solo el backend Express en puerto 3001
 npm run build        # Build de producción en dist/
+npm start            # Producción: NODE_ENV=production, sirve dist/ + API en el puerto 4080 (sin Vite)
 npm run lint         # ESLint
 npm run typecheck    # TypeScript (app + node) sin emitir
 npm run test         # Tests unitarios con Vitest (una sola pasada)
@@ -28,7 +29,7 @@ Primera vez con Playwright: `npx playwright install` (descarga navegadores).
 
 ### Backend (`/server`)
 
-- `dev-server.js` — servidor **unificado** (ViteExpress): sirve la API Express y el frontend Vite en el mismo puerto (4080). Sin CORS, sin proxy. **Este es el proceso principal para desarrollo.**
+- `dev-server.js` — servidor **unificado** (ViteExpress): sirve la API Express y el frontend Vite en el mismo puerto (4080). Sin CORS, sin proxy. **Este es el proceso principal para desarrollo** y también el de producción: con `NODE_ENV=production` (`npm start`) sirve `dist/` sin cargar Vite. Guía de despliegue en `docs/despliegue.md`.
 - `index.js` — solo API, puerto 3001 (uso con `dev:server`).
 - `services/plesk.js` — cliente REST v2 de Plesk (axios + API Key). Errores de TLS autofirmado, ECONNREFUSED y 401 se manejan aquí.
 - `services/pleskXml.js` — cliente XML API de Plesk. Necesario para CPU, RAM, disco y uptime (la REST v2 no expone estos datos). Requiere `PLESK_USER` + `PLESK_PASSWORD`.

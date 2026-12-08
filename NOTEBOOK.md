@@ -113,14 +113,14 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 - [x] **Paginación**: 20 por página en tarjetas y tabla, controles prev/next y números
 - [x] **Tests E2E**: Playwright con API mock (intercept route), app.spec + dominios.spec
 - [x] **Carga bajo demanda**: cada página con `React.lazy` (code splitting)
-- [ ] **Variables de entorno**: Documentar `VITE_API_URL` en el README (solo figura en `CLAUDE.md` y `src/api/client.ts`)
+- [x] **Variables de entorno**: `VITE_API_URL` documentada en `docs/despliegue.md` (solo para frontend y API en orígenes distintos; se fija en la build)
 
 ### 3.5 Seguridad y despliegue
 
 - [x] **API Key en frontend**: `PLESK_API_KEY` y demás credenciales de Plesk solo viven en el backend; el frontend habla con el proxy
 - [x] **HTTPS en producción**: HTTPS nativo con `TLS_CERT_FILE` + `TLS_KEY_FILE`, o `HOST` local detrás de un proxy HTTPS
 - [x] **Autenticación**: HTTP Basic en `server/security.js`, obligatoria si `HOST` no es local
-- [ ] **Despliegue**: Documentar un despliegue de referencia (proceso persistente, proxy inverso, renovación del certificado)
+- [x] **Despliegue**: `docs/despliegue.md` (systemd, nginx + Let's Encrypt o TLS nativo, instalación en el propio Plesk, actualizaciones) y `npm start` para producción
 
 ### 3.6 Mejoras futuras sugeridas
 
@@ -164,8 +164,9 @@ npm run dev:server
 # Probar conexión Plesk
 curl http://localhost:4080/api/plesk-test
 
-# Build producción
+# Build producción y arranque en modo producción (sirve dist/ + API, sin Vite)
 npm run build
+npm start
 
 # Comprobaciones (las mismas que ejecuta el CI)
 npm run typecheck
@@ -232,6 +233,7 @@ edf-dashboard/
 ├── playwright.config.ts   # Config Playwright
 ├── .env                   # PLESK_URL, PLESK_API_KEY, PORT, etc.
 ├── README.md
+├── docs/despliegue.md     # Guía de despliegue
 ├── AUDITORIA-WEB.md       # Auditoría calidad web
 └── NOTEBOOK.md            # Este archivo
 ```
@@ -288,6 +290,7 @@ edf-dashboard/
 | 2026-12-08 | Alertas SSL en la campana (el punto rojo ya no sale siempre); `/ssl` acepta `?q=` |
 | 2026-12-08 | Tests unitarios del servidor: 40 tests de `security.js`, `pleskXml.js` y rutas |
 | 2026-12-08 | Exportación de dominios a CSV; etiquetas de estado compartidas en `src/lib/statusLabels.ts` |
+| 2026-12-08 | Guía de despliegue (`docs/despliegue.md`), `npm start` para producción y `VITE_API_URL` documentada |
 | 2026-12-08 | Campana ampliada: servicios detenidos y caducidad de dominios además de SSL (`src/lib/notifications.ts`, `NotificationsMenu`) |
 
 ---

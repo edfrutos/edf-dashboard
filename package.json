@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node server/dev-server.js",
     "dev:server": "node server/index.js",
+    "start": "NODE_ENV=production node server/dev-server.js",
     "build": "vite build",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
