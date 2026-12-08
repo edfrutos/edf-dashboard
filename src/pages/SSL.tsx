@@ -7,6 +7,7 @@ import { Shield, ShieldCheck, ShieldAlert, ShieldX, ShieldOff, ShieldQuestion, S
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
 import { useState, useMemo } from 'react';
+import { useSearchParams } from 'react-router';
 import type { Domain, SSLStatus } from '@/types/domain';
 import {
   Table,
@@ -147,7 +148,15 @@ function SSLCertificatesTable({ domains }: SSLCertificatesTableProps) {
 export default function SSL() {
   const forceMock = useForceMockData();
   const { data: domains, isLoading: domainsLoading, isError: domainsError, error: domainsErrorObj } = useDomains();
-  const [search, setSearch] = useState('');
+  // ?q= llega desde las alertas de la campana: abre la lista ya filtrada por ese dominio.
+  const [searchParams] = useSearchParams();
+  const qFromUrl = searchParams.get('q') ?? '';
+  const [search, setSearch] = useState(qFromUrl);
+  const [prevQ, setPrevQ] = useState(qFromUrl);
+  if (qFromUrl !== prevQ) {
+    setPrevQ(qFromUrl);
+    setSearch(qFromUrl);
+  }
   const [sslFilter, setSslFilter] = useState<SSLStatus | 'all'>('all');
 
   const rawDomains = forceMock ? mockDomains : (domainsError ? mockDomains : (Array.isArray(domains) ? domains : mockDomains));
