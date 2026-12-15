@@ -1,5 +1,5 @@
 import type { Domain } from '@/types/domain';
-import { toCsv, type CsvColumn } from '@/lib/csv';
+import { csvFilename, toCsv, type CsvColumn } from '@/lib/csv';
 import { DOMAIN_STATUS_LABELS, SSL_STATUS_LABELS } from '@/lib/statusLabels';
 
 /** Fecha tal cual (YYYY-MM-DD) para que la hoja de cálculo la reconozca; vacía si no es válida. */
@@ -31,7 +31,5 @@ export function domainsToCsv(domains: readonly Domain[]): string {
 
 /** dominios-2026-12-08.csv (fecha local); con datos de ejemplo, dominios-ejemplo-… */
 export function domainsCsvFilename(now: Date = new Date(), sample = false): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-  return `dominios-${sample ? 'ejemplo-' : ''}${date}.csv`;
+  return csvFilename('dominios', now, sample);
 }

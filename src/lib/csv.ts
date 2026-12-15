@@ -43,6 +43,13 @@ export function toCsv<T>(rows: readonly T[], columns: readonly CsvColumn<T>[]): 
   return BOM + lines.join('\r\n') + '\r\n';
 }
 
+/** prefijo-2026-12-08.csv (fecha local); con datos de ejemplo, prefijo-ejemplo-2026-12-08.csv */
+export function csvFilename(prefix: string, now: Date = new Date(), sample = false): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return `${prefix}-${sample ? 'ejemplo-' : ''}${date}.csv`;
+}
+
 /** Descarga un texto como archivo .csv desde el navegador. */
 export function downloadCsv(filename: string, content: string): void {
   const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
