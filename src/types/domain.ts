@@ -11,6 +11,8 @@ export interface Domain {
   name: string;
   ip: string;
   status: DomainStatus;
+  /** Inactivo a propósito (PLESK_DOMAINS_EXPECTED_INACTIVE): no cuenta como aviso */
+  expectedInactive?: boolean;
   sslStatus: SSLStatus;
   sslExpiry: string;
   /** Causa cuando sslStatus es 'untrusted' (p. ej. DEPTH_ZERO_SELF_SIGNED_CERT) o 'unknown' (p. ej. TIMEOUT) */

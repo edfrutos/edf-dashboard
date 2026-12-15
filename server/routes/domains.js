@@ -66,6 +66,23 @@ function mapStatus(pleskStatus) {
   return 'active';
 }
 
+/**
+ * Dominios inactivos a propósito (PLESK_DOMAINS_EXPECTED_INACTIVE, nombres separados por comas):
+ * no generan aviso en la campana. Un nombre cubre también sus subdominios, porque al suspender
+ * una suscripción quedan inactivos con ella.
+ */
+function getExpectedInactive() {
+  return (process.env.PLESK_DOMAINS_EXPECTED_INACTIVE || '')
+    .split(',')
+    .map((name) => name.trim().toLowerCase().replace(/^\*?\./, '').replace(/\.$/, ''))
+    .filter(Boolean);
+}
+
+function isExpectedInactive(name, expected) {
+  const n = String(name || '').toLowerCase();
+  return n !== '' && expected.some((e) => n === e || n.endsWith(`.${e}`));
+}
+
 function extractDomainExpiry(details) {
   if (!details) return '';
   return (
@@ -127,12 +144,15 @@ function mapPleskDomainToDashboard(pleskDomain, details = null, sslOverride = nu
 
   // type=domain para subdominios; type=site para dominios principales (incluidos multisitio)
   const pleskOverviewType = isSubdomain ? 'domain' : 'site';
+  const name = pleskDomain.name || pleskDomain.ascii_name;
+  const status = mapStatus(details?.status ?? pleskDomain.status);
 
   return {
     id: String(pleskDomain.id),
-    name: pleskDomain.name || pleskDomain.ascii_name,
+    name,
     ip,
-    status: mapStatus(details?.status ?? pleskDomain.status),
+    status,
+    expectedInactive: status === 'inactive' && isExpectedInactive(name, getExpectedInactive()),
     sslStatus: ssl.status,
     sslExpiry: ssl.expiry,
     ...(ssl.error ? { sslError: ssl.error } : {}),

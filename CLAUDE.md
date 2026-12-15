@@ -61,6 +61,7 @@ PLESK_INSECURE_SKIP_TLS=1         # Si Plesk usa certificado autofirmado
 PLESK_CPU_FORMAT=percent          # percent (doc. Plesk) | load (l1 = load average × 100)
 PLESK_CPU_CORES=4                 # nproc del servidor (solo con PLESK_CPU_FORMAT=load)
 PLESK_SERVICES_EXPECTED_STOPPED=fail2ban  # Servicios detenidos a propósito (p. ej. si usas Imunify360)
+PLESK_DOMAINS_EXPECTED_INACTIVE=antiguo.es  # Dominios inactivos a propósito (y sus subdominios): sin aviso en la campana
 DEBUG_PLESK_CPU=1                 # Muestra el valor raw de l1 en consola
 PORT=4080
 HOST=127.0.0.1                    # Por defecto solo local; fuera de loopback exige credenciales y TLS
