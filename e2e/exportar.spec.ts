@@ -33,3 +33,21 @@ test.describe('Exportar dominios a CSV', () => {
     expect(lines[1]).toMatch(/^tienda-online\.com;Principal;192\.168\.1\.101;Activo;Próximo a vencer;2025-02-10;/);
   });
 });
+
+test.describe('Exportar métricas del servidor a CSV', () => {
+  test('descarga una instantánea con una métrica por fila', async ({ page }) => {
+    await setupApiMock(page);
+    await page.goto('/servidor');
+    await expect(page.getByText('Datos en vivo desde Plesk')).toBeVisible({ timeout: 10000 });
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Exportar CSV' }).click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/^servidor-\d{4}-\d{2}-\d{2}\.csv$/);
+    const lines = fs.readFileSync(await download.path(), 'utf8').replace(/^\uFEFF/, '').trim().split('\r\n');
+    expect(lines[0]).toBe('Apartado;Métrica;Valor;Unidad');
+    expect(lines).toContain('General;Servidor;srv-plesk-01.ejemplo.es;');
+    expect(lines).toContain('Memoria;Uso;38,8;%');
+    await expect(page.getByText('Métricas del servidor exportadas a CSV')).toBeVisible();
+  });
+});

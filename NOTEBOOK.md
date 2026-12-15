@@ -128,7 +128,7 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 
 - [x] **Alertas SSL**: La campana lista certificados vencidos, no confiables y que vencen en ≤ 30 días; cada alerta abre `/ssl?q=<dominio>`
 - [x] **Exportar dominios a CSV**: Botón en `/dominios` que exporta lo filtrado (todas las páginas); formato para Excel en español (`;`, coma decimal, BOM UTF-8)
-- [ ] **Exportar métricas del servidor**: CPU, RAM, disco y servicios a CSV
+- [x] **Exportar métricas del servidor**: Botón en `/servidor` que descarga una instantánea (una métrica por fila: CPU, RAM, disco, servicios); lo que Plesk no da queda vacío, no a 0
 
 #### Prioridad media
 
@@ -211,7 +211,7 @@ edf-dashboard/
 │   │   └── ui/            # shadcn components
 │   ├── data/
 │   │   └── mockData.ts    # Datos de ejemplo
-│   ├── lib/               # domainSort, format, sslAlerts, notifications, csv, domainsCsv, statusLabels
+│   ├── lib/               # domainSort, format, sslAlerts, notifications, csv, domainsCsv, serverCsv, statusLabels
 │   ├── test/              # Vitest (frontend): setup, tests de src/lib y de componentes
 │   ├── pages/
 │   │   ├── Index.tsx      # Dashboard
@@ -230,7 +230,7 @@ edf-dashboard/
 │   ├── dominios.spec.ts       # Tests lista, búsqueda, vista
 │   ├── rutas.spec.ts          # Tests de todas las rutas
 │   ├── notificaciones.spec.ts # Campana de notificaciones
-│   └── exportar.spec.ts       # Exportación CSV
+│   └── exportar.spec.ts       # Exportación CSV (dominios y servidor)
 ├── playwright.config.ts   # Config Playwright
 ├── .env                   # PLESK_URL, PLESK_API_KEY, PORT, etc.
 ├── README.md
@@ -294,6 +294,7 @@ edf-dashboard/
 | 2026-12-08 | Tests de componentes (Testing Library); el disco por dominio pasa de MB a GB con 1024, como el backend (antes 1000) |
 | 2026-12-08 | Guía de despliegue (`docs/despliegue.md`), `npm start` para producción y `VITE_API_URL` documentada |
 | 2026-12-08 | Campana ampliada: servicios detenidos y caducidad de dominios además de SSL (`src/lib/notifications.ts`, `NotificationsMenu`) |
+| 2026-12-15 | Exportación de las métricas del servidor a CSV (`src/lib/serverCsv.ts`) |
 
 ---
 
@@ -307,4 +308,4 @@ edf-dashboard/
 
 ### Última actualización
 
-Diciembre 2026 — Seguridad del proxy, CI/Dependabot, subidas de versión mayor (React 19, Vite 8, Tailwind 4, TypeScript 6, React Router 8) y code splitting. Notificaciones en la campana (SSL, servicios, dominios), tests unitarios del servidor y exportación de dominios a CSV.
+Diciembre 2026 — Seguridad del proxy, CI/Dependabot, subidas de versión mayor (React 19, Vite 8, Tailwind 4, TypeScript 6, React Router 8) y code splitting. Notificaciones en la campana (SSL, servicios, dominios), tests unitarios del servidor y exportación a CSV de dominios y métricas del servidor.
