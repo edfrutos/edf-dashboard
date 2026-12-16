@@ -134,8 +134,8 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 
 - [ ] **Gráficas históricas**: CPU, RAM y disco en el tiempo (si hay datos históricos)
 - [ ] **Logs recientes**: Últimos accesos o errores del servidor
-- [x] **Notificaciones**: La campana avisa de servicios detenidos (salvo `PLESK_SERVICES_EXPECTED_STOPPED`), certificados SSL y dominios expirados o que caducan en ≤ 30 días; críticos primero
-- [ ] **Dominios inactivos en la campana**: Hoy no se notifican (suelen estar suspendidos a propósito); requeriría una lista de exclusiones como la de servicios
+- [x] **Notificaciones**: La campana avisa de servicios detenidos (salvo `PLESK_SERVICES_EXPECTED_STOPPED`), certificados SSL y dominios expirados, inactivos (salvo `PLESK_DOMAINS_EXPECTED_INACTIVE`) o que caducan en ≤ 30 días; críticos primero
+- [x] **Dominios inactivos en la campana**: Aviso leve por cada dominio suspendido o desactivado (sus subdominios inactivos se agrupan en él); `PLESK_DOMAINS_EXPECTED_INACTIVE` excluye los que lo están a propósito, sus subdominios y sus alertas SSL
 - [x] **Tests unitarios del servidor**: `server/test/` (seguridad, XML API, rutas); Vitest con proyectos `frontend` y `server`
 - [x] **Tests de componentes**: `NotificationsMenu`, `DomainsTable` y `ServerStatus` con Testing Library + user-event
 - [ ] **Más tests de componentes**: `DomainCard`, páginas (`Dominios`, `SSL`) y `Header` (búsqueda, refresco)
@@ -295,6 +295,7 @@ edf-dashboard/
 | 2026-12-08 | Guía de despliegue (`docs/despliegue.md`), `npm start` para producción y `VITE_API_URL` documentada |
 | 2026-12-08 | Campana ampliada: servicios detenidos y caducidad de dominios además de SSL (`src/lib/notifications.ts`, `NotificationsMenu`) |
 | 2026-12-15 | Exportación de las métricas del servidor a CSV (`src/lib/serverCsv.ts`) |
+| 2026-12-15 | Dominios inactivos en la campana, con `PLESK_DOMAINS_EXPECTED_INACTIVE` para excluir los que lo están a propósito |
 
 ---
 

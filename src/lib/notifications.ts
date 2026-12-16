@@ -40,8 +40,10 @@ export function getServiceNotifications(services: readonly ServerService[] | nul
     }));
 }
 
+/** Certificados vencidos, no confiables o a punto de vencer, salvo en dominios inactivos a propósito. */
 export function getSslNotifications(domains: readonly Domain[] | null | undefined, now: Date): DashboardNotification[] {
-  return getSslAlerts(domains, now).map((a) => ({
+  const relevant = Array.isArray(domains) ? domains.filter((d) => !d?.expectedInactive) : domains;
+  return getSslAlerts(relevant, now).map((a) => ({
     id: `ssl:${a.domainId}`,
     category: 'ssl',
     severity: a.kind === 'expiring' ? 'warning' : 'critical',
@@ -52,20 +54,49 @@ export function getSslNotifications(domains: readonly Domain[] | null | undefine
 }
 
 /**
- * Dominios expirados (estado de Plesk) o que caducan en los próximos 30 días.
- * No avisa de los inactivos (suspendidos o desactivados): suelen estarlo a propósito.
- * Una fecha ya pasada con el dominio activo tampoco avisa: Plesk no la está aplicando.
+ * Avisos de dominios:
+ * - expirado (estado de Plesk): crítico;
+ * - activo que caduca en los próximos 30 días: leve (una fecha ya pasada no avisa: Plesk no la aplica);
+ * - inactivo (suspendido o desactivado): leve, salvo los de PLESK_DOMAINS_EXPECTED_INACTIVE.
+ *   Los subdominios inactivos de un dominio que ya avisa por inactivo se agrupan en su aviso:
+ *   al suspender una suscripción caen todos con ella.
  */
 export function getDomainNotifications(domains: readonly Domain[] | null | undefined, now: Date): DashboardNotification[] {
   if (!Array.isArray(domains)) return [];
   const seen = new Set<string>();
-  const result: DashboardNotification[] = [];
-  for (const d of domains) {
-    if (!d || typeof d.id !== 'string' || d.id.trim() === '' || seen.has(d.id)) continue;
+  const valid = domains.filter((d): d is Domain => {
+    if (!d || typeof d.id !== 'string' || d.id.trim() === '' || seen.has(d.id)) return false;
     seen.add(d.id);
+    return true;
+  });
+  const isUnexpectedInactive = (d: Domain) => d.status === 'inactive' && !d.expectedInactive;
+  const inactiveParents = new Set(valid.filter((d) => !d.isSubdomain && isUnexpectedInactive(d)).map((d) => d.id));
+  const groupedSubdomains = new Map<string, number>();
+  for (const d of valid) {
+    const parentId = d.baseDomainId != null ? String(d.baseDomainId) : '';
+    if (d.isSubdomain && isUnexpectedInactive(d) && inactiveParents.has(parentId)) {
+      groupedSubdomains.set(parentId, (groupedSubdomains.get(parentId) ?? 0) + 1);
+    }
+  }
+
+  const result: DashboardNotification[] = [];
+  for (const d of valid) {
     const base = { id: `domain:${d.id}`, category: 'domain' as const, title: d.name, href: `/dominios?q=${encodeURIComponent(d.name)}` };
     if (d.status === 'expired') {
       result.push({ ...base, severity: 'critical', description: 'Dominio expirado en Plesk' });
+      continue;
+    }
+    if (isUnexpectedInactive(d)) {
+      const parentId = d.baseDomainId != null ? String(d.baseDomainId) : '';
+      if (d.isSubdomain && inactiveParents.has(parentId)) continue;
+      const subdomains = groupedSubdomains.get(d.id) ?? 0;
+      result.push({
+        ...base,
+        severity: 'warning',
+        description:
+          'Dominio suspendido o desactivado en Plesk' +
+          (subdomains > 0 ? `, con ${plural(subdomains, 'subdominio', 'subdominios')}` : ''),
+      });
       continue;
     }
     if (d.status !== 'active') continue;

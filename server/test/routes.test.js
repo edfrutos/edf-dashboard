@@ -104,6 +104,27 @@ describe('GET /api/domains', () => {
     });
   });
 
+  it('marca expectedInactive en los inactivos de PLESK_DOMAINS_EXPECTED_INACTIVE y sus subdominios', async () => {
+    vi.stubEnv('PLESK_DOMAINS_EXPECTED_INACTIVE', ' Viejo.es , *.otro.org');
+    getDomains.mockResolvedValue([
+      { id: 1, name: 'viejo.es', status: 'suspended' },
+      { id: 2, name: 'tienda.viejo.es', status: '16', base_domain_id: 1 },
+      { id: 3, name: 'a.otro.org', status: 'disabled' },
+      { id: 4, name: 'otro.org', status: 'disabled' },
+      { id: 5, name: 'noviejo.es', status: 'suspended' },
+      { id: 6, name: 'activo.viejo.es', status: 'active', base_domain_id: 1 },
+    ]);
+    const { body } = await get('/domains');
+    expect(body.map((d) => d.expectedInactive)).toEqual([true, true, true, true, false, false]);
+  });
+
+  it('sin PLESK_DOMAINS_EXPECTED_INACTIVE ningún inactivo es esperado', async () => {
+    vi.stubEnv('PLESK_DOMAINS_EXPECTED_INACTIVE', '');
+    getDomains.mockResolvedValue([{ id: 1, name: 'viejo.es', status: 'suspended' }]);
+    const { body } = await get('/domains');
+    expect(body[0]).toMatchObject({ status: 'inactive', expectedInactive: false });
+  });
+
   it('sin estadísticas de la XML API convierte el tráfico de la REST de bytes a GB', async () => {
     getDomains.mockResolvedValue([{ id: 3, name: 'b.es' }]);
     getDomainById.mockResolvedValue([{ id: 3, stat: { traffic: 512 * 1024 ** 2 } }]);
