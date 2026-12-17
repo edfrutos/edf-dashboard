@@ -6,6 +6,7 @@ import 'dotenv/config';
 import express from 'express';
 import ViteExpress from 'vite-express';
 import { appRouter } from './routes/app.js';
+import { startMetricsSampler } from './routes/server.js';
 import { basicAuth, listen, resolveListenConfig } from './security.js';
 
 process.on('uncaughtException', (err) => {
@@ -34,6 +35,9 @@ const server = listen(app, { port: PORT, host: HOST, tls: TLS }, (scheme) => {
 });
 
 ViteExpress.bind(app, server);
+
+// Histórico de CPU, RAM y disco (Plesk no lo guarda)
+startMetricsSampler();
 
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {

@@ -37,6 +37,8 @@ export interface PleskClient {
 export const api = {
   getDomains: () => fetchApi<import('@/types/domain').Domain[]>(`/domains`),
   getServer: () => fetchApi<import('@/types/domain').ServerStats>(`/server`),
+  getServerHistory: (range: import('@/types/domain').MetricsRange) =>
+    fetchApi<import('@/types/domain').MetricsHistory>(`/server/history?range=${range}`),
   getConfig: () => fetchApi<AppConfig>(`/config`),
   getUser: () => fetchApi<AdminUser>(`/user`),
   getClients: () => fetchApi<PleskClient[]>(`/clients`),

@@ -33,7 +33,8 @@ Primera vez con Playwright: `npx playwright install` (descarga navegadores).
 - `index.js` — solo API, puerto 3001 (uso con `dev:server`).
 - `services/plesk.js` — cliente REST v2 de Plesk (axios + API Key). Errores de TLS autofirmado, ECONNREFUSED y 401 se manejan aquí.
 - `services/pleskXml.js` — cliente XML API de Plesk. Necesario para CPU, RAM, disco y uptime (la REST v2 no expone estos datos). Requiere `PLESK_USER` + `PLESK_PASSWORD`.
-- `routes/domains.js` y `routes/server.js` — endpoints `/api/domains` y `/api/server`.
+- `services/metricsHistory.js` — muestreador: consulta Plesk cada 5 min y guarda 7 días de CPU, RAM y disco en `data/metrics-history.json` (excluido de git). `/api/server` reutiliza su última consulta si tiene menos de 1 min, así la carga sobre Plesk no crece con los navegadores abiertos.
+- `routes/domains.js` y `routes/server.js` — endpoints `/api/domains`, `/api/server` y `/api/server/history?range=24h|7d` (7 días agregado en tramos de 30 min).
 
 ### Frontend (`/src`)
 

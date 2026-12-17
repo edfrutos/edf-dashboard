@@ -43,6 +43,28 @@ export interface ServerService {
 }
 
 /** Las métricas son null cuando Plesk no las proporciona (XML API sin configurar o caída). */
+/** Muestra del histórico de métricas (porcentajes; null si Plesk no informó ese dato) */
+export interface MetricsSample {
+  /** Marca de tiempo en ms */
+  t: number;
+  cpu: number | null;
+  /** Solo en rangos agregados (7 días): pico de CPU del tramo */
+  cpuMax?: number | null;
+  ram: number | null;
+  disk: number | null;
+}
+
+export type MetricsRange = '24h' | '7d';
+
+export interface MetricsHistory {
+  range: MetricsRange;
+  /** Intervalo de muestreo del backend en ms */
+  intervalMs: number;
+  /** false si el backend no está muestreando (sin PLESK_USER/PLESK_PASSWORD) */
+  sampling: boolean;
+  samples: MetricsSample[];
+}
+
 export interface ServerStats {
   cpuUsage: number | null;
   /** Indica si el valor proviene de Plesk directo (exact) o de estimación por load average (estimated) */

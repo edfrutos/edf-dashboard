@@ -4,6 +4,7 @@ import { getDomainById, getDomains, getServerInfo, getServerIps, PleskApiError }
 import { getCertificateInfo, getCertificatesForDomains } from '../services/sslCertificate.js';
 import { getServerStatistics, getWebspaceStatsBatch } from '../services/pleskXml.js';
 import { appRouter } from '../routes/app.js';
+import { metricsSampler } from '../routes/server.js';
 
 vi.mock('../services/plesk.js', async (importOriginal) => ({
   PleskApiError: (await importOriginal()).PleskApiError,
@@ -38,6 +39,7 @@ beforeAll(async () => {
 afterAll(() => new Promise((resolve) => server.close(resolve)));
 
 beforeEach(() => {
+  metricsSampler.reset();
   vi.spyOn(console, 'error').mockImplementation(() => {});
   getServerIps.mockResolvedValue(['10.0.0.1']);
   getCertificatesForDomains.mockResolvedValue(new Map());
@@ -214,6 +216,37 @@ describe('GET /api/server', () => {
     getServerInfo.mockRejectedValue(new Error('401'));
     getServerStatistics.mockResolvedValue(null);
     expect((await get('/server')).status).toBe(500);
+  });
+
+  it('reutiliza una consulta reciente en lugar de volver a preguntar a Plesk', async () => {
+    getServerInfo.mockResolvedValue({ hostname: 'srv.test' });
+    getServerStatistics.mockResolvedValue({ cpuUsage: 20, ramUsage: 1, ramTotal: 4, diskUsage: 30, diskTotal: 100 });
+    await get('/server');
+    await get('/server');
+    expect(getServerStatistics).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('GET /api/server/history', () => {
+  it('devuelve las muestras guardadas al consultar el servidor', async () => {
+    getServerInfo.mockResolvedValue({ hostname: 'srv.test' });
+    getServerStatistics.mockResolvedValue({ cpuUsage: 20, ramUsage: 1, ramTotal: 4, diskUsage: 30, diskTotal: 100 });
+    await get('/server');
+    const { status, body } = await get('/server/history?range=24h');
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ range: '24h', sampling: false, intervalMs: 300000 });
+    expect(body.samples).toEqual([{ t: expect.any(Number), cpu: 20, ram: 25, disk: 30 }]);
+  });
+
+  it('sin métricas de la XML API no guarda muestras', async () => {
+    getServerInfo.mockResolvedValue({ hostname: 'srv.test' });
+    getServerStatistics.mockResolvedValue(null);
+    await get('/server');
+    expect((await get('/server/history')).body.samples).toEqual([]);
+  });
+
+  it('rechaza rangos desconocidos', async () => {
+    expect((await get('/server/history?range=1y')).status).toBe(400);
   });
 });
 

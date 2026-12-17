@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { getServerInfo } from '../services/plesk.js';
 import { getServerStatistics } from '../services/pleskXml.js';
+import { DEFAULT_HISTORY_FILE, HISTORY_RANGES, MetricsSampler } from '../services/metricsHistory.js';
 
 export const serverRouter = Router();
 
@@ -54,14 +55,31 @@ function mapPleskServerToDashboard(pleskData, xmlStats = null) {
   };
 }
 
+async function fetchStats() {
+  const [pleskData, xmlStats] = await Promise.all([getServerInfo(), getServerStatistics()]);
+  return mapPleskServerToDashboard(pleskData, xmlStats);
+}
+
+/** Solo en memoria hasta que el punto de entrada llama a startMetricsSampler() */
+export const metricsSampler = new MetricsSampler({ fetchStats });
+
+/** Lanza el muestreo periódico si la XML API está configurada (sin ella no hay métricas que guardar) */
+export async function startMetricsSampler(file = DEFAULT_HISTORY_FILE) {
+  if (!process.env.PLESK_URL || !process.env.PLESK_USER || !process.env.PLESK_PASSWORD) {
+    console.log('[metrics] Sin PLESK_USER/PLESK_PASSWORD: no se guarda histórico de métricas');
+    return;
+  }
+  metricsSampler.file = file;
+  await metricsSampler.start();
+  console.log(`[metrics] Histórico de métricas en ${file}`);
+}
+
+/** Una consulta de menos de 1 min se reutiliza (varios navegadores, o el navegador justo tras el muestreo) */
+const STATS_MAX_AGE_MS = 60 * 1000;
+
 serverRouter.get('/', async (req, res) => {
   try {
-    const [pleskData, xmlStats] = await Promise.all([
-      getServerInfo(),
-      getServerStatistics(),
-    ]);
-    const stats = mapPleskServerToDashboard(pleskData, xmlStats);
-    res.json(stats);
+    res.json(await metricsSampler.getStats({ maxAgeMs: STATS_MAX_AGE_MS }));
   } catch (error) {
     console.error('[server] Error:', error.message);
     res.status(500).json({
@@ -69,4 +87,17 @@ serverRouter.get('/', async (req, res) => {
       message: error.message,
     });
   }
+});
+
+serverRouter.get('/history', (req, res) => {
+  const range = req.query.range ?? '24h';
+  if (!HISTORY_RANGES.includes(range)) {
+    return res.status(400).json({ error: `range debe ser uno de: ${HISTORY_RANGES.join(', ')}` });
+  }
+  res.json({
+    range,
+    intervalMs: metricsSampler.intervalMs,
+    sampling: metricsSampler.timer !== null,
+    samples: metricsSampler.history(range),
+  });
 });

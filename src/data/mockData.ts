@@ -1,4 +1,4 @@
-import { Domain, ServerStats } from '@/types/domain';
+import { Domain, ServerStats, MetricsHistory, MetricsRange } from '@/types/domain';
 
 export const mockDomains: Domain[] = [
   {
@@ -86,6 +86,31 @@ export const mockDomains: Domain[] = [
     lastUpdated: '2025-01-28',
   },
 ];
+
+/**
+ * Histórico de ejemplo (curvas suaves deterministas, no datos reales): el modo demo y el
+ * respaldo sin API lo muestran rotulado como datos de ejemplo.
+ */
+export function mockMetricsHistory(range: MetricsRange, now: number = Date.now()): MetricsHistory {
+  const step = range === '24h' ? 5 * 60 * 1000 : 30 * 60 * 1000;
+  const count = range === '24h' ? 288 : 336;
+  const round = (v: number) => Math.round(v * 10) / 10;
+  const end = Math.floor(now / step) * step;
+  const samples = Array.from({ length: count }, (_, i) => {
+    const t = end - (count - 1 - i) * step;
+    const hour = new Date(t).getHours() + new Date(t).getMinutes() / 60;
+    const daily = Math.sin(((hour - 9) / 24) * 2 * Math.PI); // más carga de día
+    const cpu = round(Math.max(2, 23 + 14 * daily + 5 * Math.sin(i * 0.23) * Math.cos(i * 0.051) + 1.5 * Math.sin(i * 1.3)));
+    return {
+      t,
+      cpu,
+      ...(range === '7d' ? { cpuMax: round(Math.min(100, cpu + 8 + 5 * Math.abs(Math.sin(i * 0.9)))) } : {}),
+      ram: round(38 + 4 * daily + 1.5 * Math.sin(i * 0.53)),
+      disk: round(35.6 + (i / count) * 0.4),
+    };
+  });
+  return { range, intervalMs: 5 * 60 * 1000, sampling: true, samples };
+}
 
 export const mockServerStats: ServerStats = {
   cpuUsage: 23,
