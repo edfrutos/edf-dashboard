@@ -20,6 +20,21 @@ export const mockServerStats = {
   os: 'Ubuntu 22.04 LTS', pleskVersion: 'Plesk Obsidian 18.0.60',
 };
 
+/** Muestras que terminan ahora: 24 h cada 5 min o 7 días en tramos de 30 min (CPU entre 10 % y 30 %; RAM actual 38,8 %) */
+export function mockServerHistory(range: '24h' | '7d' = '24h') {
+  const step = range === '24h' ? 5 * 60 * 1000 : 30 * 60 * 1000;
+  const count = range === '24h' ? 288 : 336;
+  const now = Date.now();
+  const samples = Array.from({ length: count }, (_, i) => ({
+    t: now - (count - 1 - i) * step,
+    cpu: Math.round(200 + 100 * Math.sin(i / 20)) / 10,
+    ...(range === '7d' ? { cpuMax: 45 } : {}),
+    ram: i === count - 1 ? 38.8 : 38 + (i % 10) / 10,
+    disk: 36,
+  }));
+  return { range, intervalMs: 5 * 60 * 1000, sampling: true, samples };
+}
+
 export const mockUser = { login: 'admin', name: 'admin', email: null, type: 'admin', company: null };
 export const mockConfig = { pleskPanelBase: null, sshHost: null };
 export const mockClients: unknown[] = [];
@@ -32,6 +47,11 @@ export async function setupApiMock(page: Page) {
   await page.route('**/api/server**', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockServerStats) })
   );
+  // Registrado después de /api/server**: en Playwright gana la última ruta que coincide
+  await page.route('**/api/server/history**', (route) => {
+    const range = new URL(route.request().url()).searchParams.get('range') === '7d' ? '7d' : '24h';
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockServerHistory(range)) });
+  });
   await page.route('**/api/user**', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockUser) })
   );

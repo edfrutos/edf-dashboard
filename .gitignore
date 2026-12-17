@@ -45,3 +45,6 @@ credentials.json
 service-account*.json
 *.env.backup
 Icon?
+
+# Histórico de métricas del servidor (server/services/metricsHistory.js)
+data/

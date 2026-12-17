@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from './client';
+import type { MetricsRange } from '@/types/domain';
 
 /** Intervalo de refresco automático para datos en vivo (5 min). Un valor bajo puede hacer que Fail2Ban o Imunify360 bloqueen la IP del dashboard. */
 const REFRESH_INTERVAL = 5 * 60 * 1000;
@@ -33,6 +34,19 @@ export function useServerStats() {
   return useQuery({
     queryKey: ['server', forceMock],
     queryFn: api.getServer,
+    staleTime: 60 * 1000,
+    refetchInterval: forceMock ? false : REFRESH_INTERVAL,
+    enabled: !forceMock,
+    retry: (failureCount, error) => failureCount < 2 && !String(error?.message).includes('401'),
+  });
+}
+
+/** Histórico de CPU, RAM y disco que guarda el backend (no consulta Plesk: lee lo ya muestreado) */
+export function useServerHistory(range: MetricsRange) {
+  const forceMock = useForceMockData();
+  return useQuery({
+    queryKey: ['server-history', range, forceMock],
+    queryFn: () => api.getServerHistory(range),
     staleTime: 60 * 1000,
     refetchInterval: forceMock ? false : REFRESH_INTERVAL,
     enabled: !forceMock,

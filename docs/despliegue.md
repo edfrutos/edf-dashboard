@@ -79,6 +79,8 @@ WantedBy=multi-user.target
 
 Ajusta la ruta de `node` si no es `/usr/bin/node` (compruébala con `which node`). En la opción B, si los certificados están fuera de `/opt/edf-dashboard`, el usuario `edf-dashboard` tiene que poder leerlos.
 
+**Histórico de métricas.** Con `PLESK_USER` y `PLESK_PASSWORD` configurados, el servidor consulta Plesk cada 5 minutos (aunque nadie tenga el panel abierto) y guarda 7 días de CPU, RAM y disco en `data/metrics-history.json`, dentro del directorio de la aplicación. `ReadWritePaths` ya permite escribirlo, y `git pull` no lo toca (`data/` está en `.gitignore`). Si borras el directorio o reinstalas en otra ruta, el histórico empieza de cero. En los registros verás `[metrics] Histórico de métricas en …` al arrancar.
+
 ```sh
 sudo systemctl daemon-reload
 sudo systemctl enable --now edf-dashboard

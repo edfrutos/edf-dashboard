@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import { appRouter } from './routes/app.js';
+import { startMetricsSampler } from './routes/server.js';
 import { basicAuth, listen, resolveListenConfig } from './security.js';
 
 process.on('uncaughtException', (err) => {
@@ -33,6 +34,9 @@ app.use('/api', appRouter);
 const server = listen(app, { port: PORT, host: HOST, tls: TLS }, (scheme) => {
   console.log(`[edf-dashboard] API proxy running at ${scheme}://localhost:${PORT} (listening on ${HOST})`);
 });
+
+// Histórico de CPU, RAM y disco (Plesk no lo guarda)
+startMetricsSampler();
 
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {

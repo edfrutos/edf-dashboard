@@ -1,5 +1,6 @@
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { ServerStatus } from '@/components/dashboard/ServerStatus';
+import { MetricsHistoryCard } from '@/components/dashboard/MetricsHistoryCard';
 import { mockServerStats } from '@/data/mockData';
 import { useServerStats, useForceMockData } from '@/api/queries';
 import { Download, Loader2 } from 'lucide-react';
@@ -61,8 +62,9 @@ export default function Servidor() {
           </div>
         </div>
 
-        <div className="max-w-2xl">
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2 xl:items-start">
           <ServerStatus stats={displayStats} />
+          <MetricsHistoryCard />
         </div>
       </div>
     </DashboardLayout>

@@ -20,7 +20,7 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 
 ### Stack técnico
 
-- **Frontend**: React 19, TypeScript 6, Vite 8, Tailwind CSS 4, shadcn/ui, TanStack Query 5, React Router 8
+- **Frontend**: React 19, TypeScript 6, Vite 8, Tailwind CSS 4, shadcn/ui, TanStack Query 5, React Router 8, Recharts 3
 - **Backend**: Express 5, Node.js 22
 - **Calidad**: ESLint 10, Vitest 5 (unitarios), Playwright (E2E), GitHub Actions (CI), Dependabot (semanal)
 - **API Plesk**: REST API v2 (HTTPS, API Key)
@@ -132,7 +132,7 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 
 #### Prioridad media
 
-- [ ] **Gráficas históricas**: CPU, RAM y disco en el tiempo (si hay datos históricos)
+- [x] **Gráficas históricas**: CPU, RAM y disco de las últimas 24 h o 7 días en `/servidor` (Recharts). El backend muestrea Plesk cada 5 min y guarda 7 días en `data/metrics-history.json`; `/api/server` reutiliza la última consulta para no aumentar la carga sobre Plesk
 - [ ] **Logs recientes**: Últimos accesos o errores del servidor
 - [x] **Notificaciones**: La campana avisa de servicios detenidos (salvo `PLESK_SERVICES_EXPECTED_STOPPED`), certificados SSL y dominios expirados, inactivos (salvo `PLESK_DOMAINS_EXPECTED_INACTIVE`) o que caducan en ≤ 30 días; críticos primero
 - [x] **Dominios inactivos en la campana**: Aviso leve por cada dominio suspendido o desactivado (sus subdominios inactivos se agrupan en él); `PLESK_DOMAINS_EXPECTED_INACTIVE` excluye los que lo están a propósito, sus subdominios y sus alertas SSL
@@ -296,6 +296,7 @@ edf-dashboard/
 | 2026-12-15 | Exportación de las métricas del servidor a CSV (`src/lib/serverCsv.ts`) |
 | 2026-12-15 | Dominios inactivos en la campana, con `PLESK_DOMAINS_EXPECTED_INACTIVE` para excluir los que lo están a propósito |
 | 2026-12-17 | Tests de componentes de `DomainCard`, `Header` y las páginas `Dominios` y `SSL` (28 tests nuevos) |
+| 2026-12-17 | Histórico de CPU, RAM y disco: muestreador en el backend (`server/services/metricsHistory.js`), `/api/server/history` y gráficas en `/servidor` con Recharts |
 
 ---
 
