@@ -32,9 +32,9 @@ Primera vez con Playwright: `npx playwright install` (descarga navegadores).
 - `dev-server.js` — servidor **unificado** (ViteExpress): sirve la API Express y el frontend Vite en el mismo puerto (4080). Sin CORS, sin proxy. **Este es el proceso principal para desarrollo** y también el de producción: con `NODE_ENV=production` (`npm start`) sirve `dist/` sin cargar Vite. Guía de despliegue en `docs/despliegue.md`.
 - `index.js` — solo API, puerto 3001 (uso con `dev:server`).
 - `services/plesk.js` — cliente REST v2 de Plesk (axios + API Key). Errores de TLS autofirmado, ECONNREFUSED y 401 se manejan aquí.
-- `services/pleskXml.js` — cliente XML API de Plesk. Necesario para CPU, RAM, disco y uptime (la REST v2 no expone estos datos). Requiere `PLESK_USER` + `PLESK_PASSWORD`.
+- `services/pleskXml.js` — cliente XML API de Plesk. Necesario para CPU, RAM, disco, uptime y el Registro de acciones (la REST v2 no expone estos datos). Requiere `PLESK_USER` + `PLESK_PASSWORD`. Del Registro de acciones (`event_log`) se usan solo `get-last-id` y `get_events`: nunca `get`, que con `flush_selected_range` lo borra.
 - `services/metricsHistory.js` — muestreador: consulta Plesk cada 5 min y guarda 7 días de CPU, RAM y disco en `data/metrics-history.json` (excluido de git). `/api/server` reutiliza su última consulta si tiene menos de 1 min, así la carga sobre Plesk no crece con los navegadores abiertos.
-- `routes/domains.js` y `routes/server.js` — endpoints `/api/domains`, `/api/server` y `/api/server/history?range=24h|7d` (7 días agregado en tramos de 30 min).
+- `routes/domains.js` y `routes/server.js` — endpoints `/api/domains`, `/api/server`, `/api/server/history?range=24h|7d` (7 días agregado en tramos de 30 min) y `/api/server/activity?limit=1-200` (últimas acciones del Registro de acciones; 50 por defecto).
 
 ### Frontend (`/src`)
 

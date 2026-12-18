@@ -65,6 +65,30 @@ export interface MetricsHistory {
   samples: MetricsSample[];
 }
 
+/** Entrada del Registro de acciones de Plesk (event_log de la XML API) */
+export interface ActionLogEvent {
+  id: number;
+  /** created, updated, deleted, status_changed, started, stopped… */
+  type: string;
+  /** Marca de tiempo en ms; null si Plesk no la dio */
+  time: number | null;
+  /** Clase del objeto afectado: domain, mailname, dns_zone, service… */
+  class: string;
+  /** Identificador legible del objeto (nombre de dominio, buzón, servicio…) */
+  objectId: string;
+  /** Login de quien hizo la acción (vacío en acciones del sistema) */
+  user: string;
+  /** IP desde la que se hizo */
+  host: string;
+}
+
+export interface ServerActivity {
+  /** false si el backend no tiene PLESK_USER/PLESK_PASSWORD para la XML API */
+  available: boolean;
+  /** La más reciente primero */
+  events: ActionLogEvent[];
+}
+
 export interface ServerStats {
   cpuUsage: number | null;
   /** Indica si el valor proviene de Plesk directo (exact) o de estimación por load average (estimated) */

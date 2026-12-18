@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { getServerInfo } from '../services/plesk.js';
-import { getServerStatistics } from '../services/pleskXml.js';
+import { getActionLog, getServerStatistics } from '../services/pleskXml.js';
 import { DEFAULT_HISTORY_FILE, HISTORY_RANGES, MetricsSampler } from '../services/metricsHistory.js';
 
 export const serverRouter = Router();
@@ -63,9 +63,11 @@ async function fetchStats() {
 /** Solo en memoria hasta que el punto de entrada llama a startMetricsSampler() */
 export const metricsSampler = new MetricsSampler({ fetchStats });
 
+const xmlApiConfigured = () => !!(process.env.PLESK_URL && process.env.PLESK_USER && process.env.PLESK_PASSWORD);
+
 /** Lanza el muestreo periódico si la XML API está configurada (sin ella no hay métricas que guardar) */
 export async function startMetricsSampler(file = DEFAULT_HISTORY_FILE) {
-  if (!process.env.PLESK_URL || !process.env.PLESK_USER || !process.env.PLESK_PASSWORD) {
+  if (!xmlApiConfigured()) {
     console.log('[metrics] Sin PLESK_USER/PLESK_PASSWORD: no se guarda histórico de métricas');
     return;
   }
@@ -100,4 +102,55 @@ serverRouter.get('/history', (req, res) => {
     sampling: metricsSampler.timer !== null,
     samples: metricsSampler.history(range),
   });
+});
+
+export const ACTIVITY_DEFAULT_LIMIT = 50;
+export const ACTIVITY_MAX_LIMIT = 200;
+/** Como /api/server: varios navegadores abiertos no multiplican las consultas a Plesk */
+const ACTIVITY_MAX_AGE_MS = 60 * 1000;
+
+/** Última consulta del Registro de acciones (se pide siempre el máximo y se recorta al responder) */
+const activityCache = { at: 0, events: null, pending: null };
+
+export function resetActivityCache() {
+  activityCache.at = 0;
+  activityCache.events = null;
+  activityCache.pending = null;
+}
+
+async function recentActivity() {
+  if (activityCache.events && Date.now() - activityCache.at < ACTIVITY_MAX_AGE_MS) return activityCache.events;
+  if (!activityCache.pending) {
+    activityCache.pending = getActionLog(ACTIVITY_MAX_LIMIT)
+      .then((events) => {
+        // Un fallo (null) no se guarda: la siguiente petición vuelve a intentarlo
+        if (events) Object.assign(activityCache, { at: Date.now(), events });
+        return events;
+      })
+      .finally(() => {
+        activityCache.pending = null;
+      });
+  }
+  return activityCache.pending;
+}
+
+serverRouter.get('/activity', async (req, res) => {
+  const limit = req.query.limit === undefined ? ACTIVITY_DEFAULT_LIMIT : Number(req.query.limit);
+  if (!Number.isInteger(limit) || limit < 1 || limit > ACTIVITY_MAX_LIMIT) {
+    return res.status(400).json({ error: `limit debe ser un entero entre 1 y ${ACTIVITY_MAX_LIMIT}` });
+  }
+  if (!xmlApiConfigured()) return res.json({ available: false, events: [] });
+  try {
+    const events = await recentActivity();
+    if (!events) {
+      return res.status(502).json({
+        error: 'Failed to fetch action log',
+        message: 'Plesk no devolvió el Registro de acciones',
+      });
+    }
+    res.json({ available: true, events: events.slice(0, limit) });
+  } catch (error) {
+    console.error('[activity] Error:', error.message);
+    res.status(502).json({ error: 'Failed to fetch action log', message: error.message });
+  }
 });

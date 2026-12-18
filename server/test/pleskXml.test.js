@@ -179,3 +179,65 @@ describe('getWebspaceStatsBatch', () => {
     expect((await getWebspaceStatsBatch([{ id: 1 }])).size).toBe(0);
   });
 });
+
+describe('getActionLog', () => {
+  const xml = (body) => ({ data: `<?xml version="1.0" encoding="UTF-8"?><packet version="1.6.9.1">${body}</packet>` });
+  const lastIdReply = (id) => xml(`<event_log><get-last-id><result><status>ok</status><id>${id}</id></result></get-last-id></event_log>`);
+  const event = (id, extra = '') =>
+    `<event><id>${id}</id><type>updated</type><time>1765972800</time><class>dns_zone</class><obj_id>ejemplo.es</obj_id><user>admin</user><host>203.0.113.7</host>${extra}</event>`;
+  const eventsReply = (...events) => xml(`<event_log><get_events><result><status>ok</status>${events.join('')}</result></get_events></event_log>`);
+
+  it('pide solo las últimas acciones a partir del último id y las devuelve de la más reciente a la más antigua', async () => {
+    const { getActionLog } = await load();
+    axios.mockResolvedValueOnce(lastIdReply(178)).mockResolvedValueOnce(eventsReply(event(177), event(178)));
+    const events = await getActionLog(2);
+    expect(axios.mock.calls[1][0].data).toContain('<get_events><lastId>177</lastId></get_events>');
+    expect(events).toEqual([
+      { id: 178, type: 'updated', time: 1765972800000, class: 'dns_zone', objectId: 'ejemplo.es', user: 'admin', host: '203.0.113.7' },
+      expect.objectContaining({ id: 177 }),
+    ]);
+  });
+
+  it('nunca usa event_log/get, que con flush_selected_range borraría el registro', async () => {
+    const { getActionLog } = await load();
+    axios.mockResolvedValueOnce(lastIdReply(3)).mockResolvedValueOnce(eventsReply(event(1)));
+    await getActionLog();
+    for (const [request] of axios.mock.calls) expect(request.data).not.toMatch(/<get>|<get\/>|flush/);
+  });
+
+  it('acepta el id de la última acción sin el nodo get-last-id (como en la documentación de Plesk)', async () => {
+    const { getActionLog } = await load();
+    axios
+      .mockResolvedValueOnce(xml('<event_log><result><status>ok</status><id>5</id></result></event_log>'))
+      .mockResolvedValueOnce(eventsReply(event(5)));
+    expect(await getActionLog(50)).toHaveLength(1);
+    expect(axios.mock.calls[1][0].data).toContain('<lastId>1</lastId>');
+  });
+
+  it('con el registro vacío devuelve una lista vacía sin segunda petición', async () => {
+    const { getActionLog } = await load();
+    axios.mockResolvedValueOnce(xml('<event_log><get-last-id><result><status>ok</status></result></get-last-id></event_log>'));
+    expect(await getActionLog()).toEqual([]);
+    expect(axios).toHaveBeenCalledTimes(1);
+  });
+
+  it('una sola acción (nodo event sin lista) también se devuelve', async () => {
+    const { getActionLog } = await load();
+    axios.mockResolvedValueOnce(lastIdReply(1)).mockResolvedValueOnce(eventsReply(event(1, '')));
+    expect(await getActionLog()).toEqual([expect.objectContaining({ id: 1, user: 'admin' })]);
+  });
+
+  it('devuelve null si Plesk responde con error', async () => {
+    const { getActionLog } = await load();
+    axios.mockResolvedValueOnce(
+      xml('<event_log><get-last-id><result><status>error</status><errcode>1006</errcode><errtext>Permission denied</errtext></result></get-last-id></event_log>'),
+    );
+    expect(await getActionLog()).toBeNull();
+  });
+
+  it('sin credenciales de la XML API devuelve null sin llamar a Plesk', async () => {
+    const { getActionLog } = await load({ PLESK_PASSWORD: '' });
+    expect(await getActionLog()).toBeNull();
+    expect(axios).not.toHaveBeenCalled();
+  });
+});
