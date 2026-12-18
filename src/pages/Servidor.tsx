@@ -2,6 +2,7 @@ import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { ServerStatus } from '@/components/dashboard/ServerStatus';
 import { MetricsHistoryCard } from '@/components/dashboard/MetricsHistoryCard';
 import { ActivityLogCard } from '@/components/dashboard/ActivityLogCard';
+import { LogsCard } from '@/components/dashboard/LogsCard';
 import { mockServerStats } from '@/data/mockData';
 import { useServerStats, useForceMockData } from '@/api/queries';
 import { Download, Loader2 } from 'lucide-react';
@@ -69,6 +70,8 @@ export default function Servidor() {
         </div>
 
         <ActivityLogCard />
+
+        <LogsCard />
       </div>
     </DashboardLayout>
   );

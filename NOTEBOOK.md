@@ -134,7 +134,7 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 
 - [x] **Gráficas históricas**: CPU, RAM y disco de las últimas 24 h o 7 días en `/servidor` (Recharts). El backend muestrea Plesk cada 5 min y guarda 7 días en `data/metrics-history.json`; `/api/server` reutiliza la última consulta para no aumentar la carga sobre Plesk
 - [x] **Actividad reciente**: Tabla en `/servidor` con las últimas acciones del Registro de acciones de Plesk (XML API `event_log`): qué objeto se creó, cambió o borró, quién, cuándo y desde qué IP, con filtro por texto. `/api/server/activity` pide solo las últimas 200 y reutiliza la consulta 1 min. Requiere `PLESK_USER` y `PLESK_PASSWORD` de administrador
-- [ ] **Logs de errores**: Errores de Apache/nginx o del sistema. La API de Plesk no los expone: haría falta leer los ficheros en el propio servidor
+- [x] **Logs de errores**: Tarjeta «Registros del servidor» en `/servidor` con las últimas 200 líneas de los ficheros de `LOG_FILES` (nginx, Apache, Plesk…), con filtro por nivel (todo, errores y avisos, solo errores) y por texto. La API de Plesk no los expone: el backend los lee del disco (`server/services/logFiles.js`), así que requiere el panel en el mismo servidor y permiso de lectura (`docs/despliegue.md`)
 - [x] **Notificaciones**: La campana avisa de servicios detenidos (salvo `PLESK_SERVICES_EXPECTED_STOPPED`), certificados SSL y dominios expirados, inactivos (salvo `PLESK_DOMAINS_EXPECTED_INACTIVE`) o que caducan en ≤ 30 días; críticos primero
 - [x] **Dominios inactivos en la campana**: Aviso leve por cada dominio suspendido o desactivado (sus subdominios inactivos se agrupan en él); `PLESK_DOMAINS_EXPECTED_INACTIVE` excluye los que lo están a propósito, sus subdominios y sus alertas SSL
 - [x] **Tests unitarios del servidor**: `server/test/` (seguridad, XML API, rutas); Vitest con proyectos `frontend` y `server`
@@ -298,6 +298,7 @@ edf-dashboard/
 | 2026-12-15 | Dominios inactivos en la campana, con `PLESK_DOMAINS_EXPECTED_INACTIVE` para excluir los que lo están a propósito |
 | 2026-12-17 | Tests de componentes de `DomainCard`, `Header` y las páginas `Dominios` y `SSL` (28 tests nuevos) |
 | 2026-12-17 | Histórico de CPU, RAM y disco: muestreador en el backend (`server/services/metricsHistory.js`), `/api/server/history` y gráficas en `/servidor` con Recharts |
+| 2026-12-18 | Registros del servidor en `/servidor`: final de los logs de `LOG_FILES` (`logFiles.js`, `/api/server/logs`, `LogsCard`) |
 | 2026-12-18 | Actividad reciente en `/servidor`: Registro de acciones de Plesk (`getActionLog` en `pleskXml.js`, `/api/server/activity`, `ActivityLogCard`) |
 
 ---

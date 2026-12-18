@@ -1,5 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
+import fs from 'fs/promises';
+import os from 'os';
+import path from 'path';
 import { getDomainById, getDomains, getServerInfo, getServerIps, PleskApiError } from '../services/plesk.js';
 import { getCertificateInfo, getCertificatesForDomains } from '../services/sslCertificate.js';
 import { getActionLog, getServerStatistics, getWebspaceStatsBatch } from '../services/pleskXml.js';
@@ -299,6 +302,54 @@ describe('GET /api/server/activity', () => {
     for (const limit of ['0', '201', 'abc', '2.5']) {
       expect((await get(`/server/activity?limit=${limit}`)).status).toBe(400);
     }
+  });
+});
+
+describe('GET /api/server/logs', () => {
+  let dir;
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'logs-route-'));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => fs.rm(dir, { recursive: true, force: true }));
+
+  it('lista las fuentes de LOG_FILES', async () => {
+    vi.stubEnv('LOG_FILES', 'nginx=/var/log/nginx/error.log');
+    expect((await get('/server/logs')).body).toEqual({ sources: [{ id: '1', name: 'nginx', path: '/var/log/nginx/error.log' }] });
+  });
+
+  it('sin LOG_FILES no hay fuentes', async () => {
+    vi.stubEnv('LOG_FILES', '');
+    expect((await get('/server/logs')).body).toEqual({ sources: [] });
+  });
+
+  it('devuelve las últimas líneas de una fuente por su id', async () => {
+    const file = path.join(dir, 'error.log');
+    await fs.writeFile(file, 'a\nb [error]\nc\n');
+    vi.stubEnv('LOG_FILES', `app=${file}`);
+    const { status, body } = await get('/server/logs/1?lines=2');
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ id: '1', name: 'app', available: true });
+    expect(body.lines).toEqual([{ text: 'c', level: 'info' }, { text: 'b [error]', level: 'error' }]);
+  });
+
+  it('un fichero que no existe se informa sin error HTTP', async () => {
+    vi.stubEnv('LOG_FILES', `app=${path.join(dir, 'no.log')}`);
+    const { status, body } = await get('/server/logs/1');
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ available: false, reason: 'not_found' });
+  });
+
+  it('una fuente desconocida da 404 y no acepta rutas', async () => {
+    vi.stubEnv('LOG_FILES', `app=${path.join(dir, 'a.log')}`);
+    expect((await get('/server/logs/2')).status).toBe(404);
+    expect((await get('/server/logs/%2Fetc%2Fpasswd')).status).toBe(404);
+  });
+
+  it('rechaza un lines fuera de rango', async () => {
+    vi.stubEnv('LOG_FILES', `app=${path.join(dir, 'a.log')}`);
+    expect((await get('/server/logs/1?lines=0')).status).toBe(400);
+    expect((await get('/server/logs/1?lines=1001')).status).toBe(400);
   });
 });
 

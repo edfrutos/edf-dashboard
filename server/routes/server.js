@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { getServerInfo } from '../services/plesk.js';
 import { getActionLog, getServerStatistics } from '../services/pleskXml.js';
+import { DEFAULT_LINES, MAX_LINES, getLogSources, tailFile } from '../services/logFiles.js';
 import { DEFAULT_HISTORY_FILE, HISTORY_RANGES, MetricsSampler } from '../services/metricsHistory.js';
 
 export const serverRouter = Router();
@@ -153,4 +154,21 @@ serverRouter.get('/activity', async (req, res) => {
     console.error('[activity] Error:', error.message);
     res.status(502).json({ error: 'Failed to fetch action log', message: error.message });
   }
+});
+
+/** Ficheros de log que el administrador permite leer (LOG_FILES); el navegador solo elige por id */
+serverRouter.get('/logs', (req, res) => {
+  res.json({ sources: getLogSources() });
+});
+
+serverRouter.get('/logs/:id', async (req, res) => {
+  const lines = req.query.lines === undefined ? DEFAULT_LINES : Number(req.query.lines);
+  if (!Number.isInteger(lines) || lines < 1 || lines > MAX_LINES) {
+    return res.status(400).json({ error: `lines debe ser un entero entre 1 y ${MAX_LINES}` });
+  }
+  const source = getLogSources().find((s) => s.id === req.params.id);
+  if (!source) return res.status(404).json({ error: 'Fuente de log desconocida' });
+  const result = await tailFile(source.path, lines);
+  if (!result.available) console.warn(`[logs] ${source.path}: ${result.message}`);
+  res.json({ ...source, ...result });
 });

@@ -1,4 +1,5 @@
 import type { ActionLogEvent } from '@/types/domain';
+import { normalizeSearch as normalize } from '@/lib/text';
 
 /** Tipos de acción de event_log, en sustantivo para no depender del género del objeto */
 export const ACTION_TYPE_LABELS: Record<string, string> = {
@@ -87,7 +88,6 @@ export function actionTone(type: string): ActionTone {
 
 /** Búsqueda sin distinguir mayúsculas ni tildes en objeto, usuario, IP y los textos traducidos */
 export function filterActionLog(events: ActionLogEvent[], query: string): ActionLogEvent[] {
-  const normalize = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
   const q = normalize(query.trim());
   if (!q) return events;
   return events.filter((e) =>

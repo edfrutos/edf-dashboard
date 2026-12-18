@@ -67,6 +67,31 @@ export function useServerActivity() {
   });
 }
 
+/** Ficheros de log configurados en el backend (LOG_FILES) */
+export function useLogSources() {
+  const forceMock = useForceMockData();
+  return useQuery({
+    queryKey: ['log-sources', forceMock],
+    queryFn: api.getLogSources,
+    staleTime: 5 * 60 * 1000,
+    enabled: !forceMock,
+    retry: (failureCount, error) => failureCount < 2 && !String(error?.message).includes('401'),
+  });
+}
+
+/** Últimas líneas de un log. Se leen del disco del servidor, no de Plesk: no cuentan para Fail2Ban */
+export function useLogTail(id: string | null, lines: number) {
+  const forceMock = useForceMockData();
+  return useQuery({
+    queryKey: ['log-tail', id, lines, forceMock],
+    queryFn: () => api.getLogTail(id!, lines),
+    staleTime: 30 * 1000,
+    refetchInterval: forceMock ? false : REFRESH_INTERVAL,
+    enabled: !forceMock && id !== null,
+    retry: (failureCount, error) => failureCount < 2 && !String(error?.message).includes('401'),
+  });
+}
+
 export function useUser() {
   const forceMock = useForceMockData();
   return useQuery({

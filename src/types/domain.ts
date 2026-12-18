@@ -89,6 +89,40 @@ export interface ServerActivity {
   events: ActionLogEvent[];
 }
 
+/** Fichero de log que el backend puede leer (LOG_FILES) */
+export interface LogSource {
+  id: string;
+  name: string;
+  path: string;
+}
+
+export type LogLevel = 'error' | 'warning' | 'info';
+
+export interface LogLine {
+  text: string;
+  level: LogLevel;
+}
+
+export interface LogTailOk extends LogSource {
+  available: true;
+  size: number;
+  /** Última modificación en ms */
+  modifiedAt: number;
+  /** Hay líneas más antiguas que no se devuelven */
+  truncated: boolean;
+  /** La más reciente primero */
+  lines: LogLine[];
+}
+
+export interface LogTailUnavailable extends LogSource {
+  available: false;
+  reason: 'not_found' | 'permission' | 'not_file' | 'error';
+  message: string;
+}
+
+/** Final de un fichero de log, o por qué no se pudo leer */
+export type LogTail = LogTailOk | LogTailUnavailable;
+
 export interface ServerStats {
   cpuUsage: number | null;
   /** Indica si el valor proviene de Plesk directo (exact) o de estimación por load average (estimated) */
