@@ -54,6 +54,19 @@ export function useServerHistory(range: MetricsRange) {
   });
 }
 
+/** Últimas acciones del Registro de acciones de Plesk (quién cambió qué y desde dónde) */
+export function useServerActivity() {
+  const forceMock = useForceMockData();
+  return useQuery({
+    queryKey: ['server-activity', forceMock],
+    queryFn: api.getServerActivity,
+    staleTime: 60 * 1000,
+    refetchInterval: forceMock ? false : REFRESH_INTERVAL,
+    enabled: !forceMock,
+    retry: (failureCount, error) => failureCount < 2 && !String(error?.message).includes('401'),
+  });
+}
+
 export function useUser() {
   const forceMock = useForceMockData();
   return useQuery({

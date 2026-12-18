@@ -39,6 +39,7 @@ export const api = {
   getServer: () => fetchApi<import('@/types/domain').ServerStats>(`/server`),
   getServerHistory: (range: import('@/types/domain').MetricsRange) =>
     fetchApi<import('@/types/domain').MetricsHistory>(`/server/history?range=${range}`),
+  getServerActivity: () => fetchApi<import('@/types/domain').ServerActivity>(`/server/activity`),
   getConfig: () => fetchApi<AppConfig>(`/config`),
   getUser: () => fetchApi<AdminUser>(`/user`),
   getClients: () => fetchApi<PleskClient[]>(`/clients`),

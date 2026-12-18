@@ -277,3 +277,57 @@ export async function getWebspaceStatsBatch(domains) {
 
   return map;
 }
+
+/** Una entrada del Registro de acciones sin id numérico no se puede ordenar ni deduplicar */
+function parseActionEvent(e) {
+  const id = parseInt(e?.id, 10);
+  const time = parseInt(e?.time, 10);
+  if (!Number.isFinite(id)) return null;
+  const text = (v) => (v == null ? '' : String(v?.['#text'] ?? v).trim());
+  return {
+    id,
+    type: text(e.type),
+    // Plesk da segundos Unix; la UI trabaja en ms
+    time: Number.isFinite(time) ? time * 1000 : null,
+    class: text(e.class),
+    objectId: text(e.obj_id),
+    user: text(e.user),
+    host: text(e.host),
+  };
+}
+
+/** Resultado de event_log: Plesk lo envuelve en el nodo de la operación, salvo get-last-id en algunas versiones */
+function eventLogResult(packet, operation) {
+  const log = packet?.event_log;
+  const result = log?.[operation]?.result ?? log?.result;
+  return result?.status === 'ok' ? result : null;
+}
+
+/**
+ * Últimas entradas del Registro de acciones de Plesk (operador event_log, solo administrador):
+ * quién creó, cambió o borró qué objeto, cuándo y desde qué IP.
+ * Pide primero el id de la última acción y después solo las `limit` últimas, para no
+ * descargar el registro entero. Nunca usa event_log/get: con flush_selected_range borraría el registro.
+ * @returns {Promise<Array<{id: number, type: string, time: number|null, class: string, objectId: string, user: string, host: string}>|null>}
+ *   la más reciente primero; null si la XML API no está configurada o Plesk no responde
+ */
+export async function getActionLog(limit = 50) {
+  const last = eventLogResult(await pleskXmlRequest('<event_log><get-last-id/></event_log>'), 'get-last-id');
+  if (!last) return null;
+  const lastId = parseInt(last.id, 10);
+  // Registro vacío: Plesk no devuelve id
+  if (!Number.isFinite(lastId)) return [];
+
+  const fromId = Math.max(1, lastId - limit + 1);
+  const result = eventLogResult(
+    await pleskXmlRequest(`<event_log><get_events><lastId>${fromId}</lastId></get_events></event_log>`),
+    'get_events',
+  );
+  if (!result) return null;
+  const raw = Array.isArray(result.event) ? result.event : result.event ? [result.event] : [];
+  return raw
+    .map(parseActionEvent)
+    .filter(Boolean)
+    .sort((a, b) => b.id - a.id)
+    .slice(0, limit);
+}

@@ -1,4 +1,4 @@
-import { Domain, ServerStats, MetricsHistory, MetricsRange } from '@/types/domain';
+import { Domain, ServerStats, MetricsHistory, MetricsRange, ServerActivity } from '@/types/domain';
 
 export const mockDomains: Domain[] = [
   {
@@ -130,3 +130,30 @@ export const mockServerStats: ServerStats = {
     { id: 'fail2ban', title: 'IP Address Banning (Fail2ban)', state: 'stopped', expectedStopped: true },
   ],
 };
+
+/** Registro de acciones de ejemplo (IP de documentación, no reales), la más reciente primero */
+export function mockServerActivity(now: number = Date.now()): ServerActivity {
+  const MIN = 60 * 1000;
+  const entries: [number, string, string, string, string, string][] = [
+    [12, 'updated', 'dns_zone', 'tienda-online.com', 'admin', '203.0.113.24'],
+    [47, 'created', 'mailname', 'info@startup-tech.io', 'admin', '203.0.113.24'],
+    [95, 'stopped', 'service', 'fail2ban', 'admin', '203.0.113.24'],
+    [180, 'status_changed', 'domain_status', 'proyecto-antiguo.org', 'admin', '198.51.100.9'],
+    [410, 'created', 'subdomain', 'blog.empresa-ejemplo.es', 'cliente-web', '192.0.2.77'],
+    [720, 'updated', 'phosting', 'empresa-ejemplo.es', 'cliente-web', '192.0.2.77'],
+    [1440, 'deleted', 'db', 'wp_pruebas', 'admin', '198.51.100.9'],
+    [2900, 'created', 'domain', 'web-corporativa.es', 'admin', '198.51.100.9'],
+  ];
+  return {
+    available: true,
+    events: entries.map(([minutesAgo, type, cls, objectId, user, host], i) => ({
+      id: 1000 - i,
+      type,
+      time: now - minutesAgo * MIN,
+      class: cls,
+      objectId,
+      user,
+      host,
+    })),
+  };
+}

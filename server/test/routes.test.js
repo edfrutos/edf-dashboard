@@ -2,9 +2,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import express from 'express';
 import { getDomainById, getDomains, getServerInfo, getServerIps, PleskApiError } from '../services/plesk.js';
 import { getCertificateInfo, getCertificatesForDomains } from '../services/sslCertificate.js';
-import { getServerStatistics, getWebspaceStatsBatch } from '../services/pleskXml.js';
+import { getActionLog, getServerStatistics, getWebspaceStatsBatch } from '../services/pleskXml.js';
 import { appRouter } from '../routes/app.js';
-import { metricsSampler } from '../routes/server.js';
+import { metricsSampler, resetActivityCache } from '../routes/server.js';
 
 vi.mock('../services/plesk.js', async (importOriginal) => ({
   PleskApiError: (await importOriginal()).PleskApiError,
@@ -20,6 +20,7 @@ vi.mock('../services/sslCertificate.js', () => ({
   getCertificateInfo: vi.fn(),
 }));
 vi.mock('../services/pleskXml.js', () => ({
+  getActionLog: vi.fn(),
   getServerStatistics: vi.fn(),
   getWebspaceStatsBatch: vi.fn(),
 }));
@@ -40,6 +41,7 @@ afterAll(() => new Promise((resolve) => server.close(resolve)));
 
 beforeEach(() => {
   metricsSampler.reset();
+  resetActivityCache();
   vi.spyOn(console, 'error').mockImplementation(() => {});
   getServerIps.mockResolvedValue(['10.0.0.1']);
   getCertificatesForDomains.mockResolvedValue(new Map());
@@ -247,6 +249,56 @@ describe('GET /api/server/history', () => {
 
   it('rechaza rangos desconocidos', async () => {
     expect((await get('/server/history?range=1y')).status).toBe(400);
+  });
+});
+
+describe('GET /api/server/activity', () => {
+  const event = (id) => ({ id, type: 'created', time: 1765972800000, class: 'domain', objectId: 'a.es', user: 'admin', host: '203.0.113.7' });
+
+  function withXmlApi() {
+    vi.stubEnv('PLESK_URL', 'https://plesk.test:8443');
+    vi.stubEnv('PLESK_USER', 'admin');
+    vi.stubEnv('PLESK_PASSWORD', 'secreta');
+  }
+
+  it('devuelve las últimas acciones, 50 por defecto', async () => {
+    withXmlApi();
+    getActionLog.mockResolvedValue(Array.from({ length: 80 }, (_, i) => event(80 - i)));
+    const { status, body } = await get('/server/activity');
+    expect(status).toBe(200);
+    expect(body.available).toBe(true);
+    expect(body.events).toHaveLength(50);
+    expect(body.events[0]).toEqual(event(80));
+  });
+
+  it('respeta limit y reutiliza la consulta reciente', async () => {
+    withXmlApi();
+    getActionLog.mockResolvedValue([event(3), event(2), event(1)]);
+    expect((await get('/server/activity?limit=2')).body.events).toEqual([event(3), event(2)]);
+    expect((await get('/server/activity?limit=3')).body.events).toHaveLength(3);
+    expect(getActionLog).toHaveBeenCalledTimes(1);
+  });
+
+  it('sin credenciales de la XML API indica que no está disponible, sin llamar a Plesk', async () => {
+    vi.stubEnv('PLESK_USER', '');
+    const { status, body } = await get('/server/activity');
+    expect(status).toBe(200);
+    expect(body).toEqual({ available: false, events: [] });
+    expect(getActionLog).not.toHaveBeenCalled();
+  });
+
+  it('responde 502 si Plesk no devuelve el registro, y no guarda el fallo', async () => {
+    withXmlApi();
+    getActionLog.mockResolvedValueOnce(null).mockResolvedValueOnce([event(1)]);
+    expect((await get('/server/activity')).status).toBe(502);
+    expect((await get('/server/activity')).body.events).toEqual([event(1)]);
+  });
+
+  it('rechaza un limit fuera de rango', async () => {
+    withXmlApi();
+    for (const limit of ['0', '201', 'abc', '2.5']) {
+      expect((await get(`/server/activity?limit=${limit}`)).status).toBe(400);
+    }
   });
 });
 

@@ -35,6 +35,20 @@ export function mockServerHistory(range: '24h' | '7d' = '24h') {
   return { range, intervalMs: 5 * 60 * 1000, sampling: true, samples };
 }
 
+/** Registro de acciones: la más reciente hace 5 min (IP de documentación) */
+export function mockServerActivity() {
+  const now = Date.now();
+  const MIN = 60 * 1000;
+  return {
+    available: true,
+    events: [
+      { id: 12, type: 'updated', time: now - 5 * MIN, class: 'dns_zone', objectId: 'tienda-online.com', user: 'admin', host: '203.0.113.24' },
+      { id: 11, type: 'created', time: now - 3 * 60 * MIN, class: 'mailname', objectId: 'info@startup-tech.io', user: 'cliente-web', host: '192.0.2.77' },
+      { id: 10, type: 'deleted', time: now - 2 * 24 * 60 * MIN, class: 'db', objectId: 'wp_pruebas', user: 'admin', host: '198.51.100.9' },
+    ],
+  };
+}
+
 export const mockUser = { login: 'admin', name: 'admin', email: null, type: 'admin', company: null };
 export const mockConfig = { pleskPanelBase: null, sshHost: null };
 export const mockClients: unknown[] = [];
@@ -52,6 +66,9 @@ export async function setupApiMock(page: Page) {
     const range = new URL(route.request().url()).searchParams.get('range') === '7d' ? '7d' : '24h';
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockServerHistory(range)) });
   });
+  await page.route('**/api/server/activity**', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockServerActivity()) })
+  );
   await page.route('**/api/user**', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockUser) })
   );
