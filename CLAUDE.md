@@ -21,6 +21,7 @@ npm run test         # Tests unitarios con Vitest (una sola pasada)
 npm run test:watch   # Tests unitarios en modo watch
 npm run test:e2e     # Tests E2E con Playwright (arranca el servidor solo si no está activo)
 npm run test:e2e:ui  # Tests E2E con interfaz visual de Playwright
+scripts/deploy.sh    # En el servidor: actualiza a origin/main, construye, reinicia y vuelve atrás si falla
 ```
 
 Primera vez con Playwright: `npx playwright install` (descarga navegadores).
@@ -29,7 +30,7 @@ Primera vez con Playwright: `npx playwright install` (descarga navegadores).
 
 ### Backend (`/server`)
 
-- `dev-server.js` — servidor **unificado** (ViteExpress): sirve la API Express y el frontend Vite en el mismo puerto (4080). Sin CORS, sin proxy. **Este es el proceso principal para desarrollo** y también el de producción: con `NODE_ENV=production` (`npm start`) sirve `dist/` sin cargar Vite. Guía de despliegue en `docs/despliegue.md`.
+- `dev-server.js` — servidor **unificado** (ViteExpress): sirve la API Express y el frontend Vite en el mismo puerto (4080). Sin CORS, sin proxy. **Este es el proceso principal para desarrollo** y también el de producción: con `NODE_ENV=production` (`npm start`) sirve `dist/` sin cargar Vite. Guía de despliegue en `docs/despliegue.md`; CD con `.github/workflows/deploy.yml` (SSH tras el CI en `main`) y `scripts/deploy.sh`.
 - `index.js` — solo API, puerto 3001 (uso con `dev:server`).
 - `services/plesk.js` — cliente REST v2 de Plesk (axios + API Key). Errores de TLS autofirmado, ECONNREFUSED y 401 se manejan aquí.
 - `services/pleskXml.js` — cliente XML API de Plesk. Necesario para CPU, RAM, disco, uptime y el Registro de acciones (la REST v2 no expone estos datos). Requiere `PLESK_USER` + `PLESK_PASSWORD`. Del Registro de acciones (`event_log`) se usan solo `get-last-id` y `get_events`: nunca `get`, que con `flush_selected_range` lo borra.

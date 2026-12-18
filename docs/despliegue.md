@@ -145,14 +145,85 @@ Para el certificado: `sudo certbot --nginx -d panel.ejemplo.es`. Certbot lo renu
 
 ## 5. Actualizar
 
+`scripts/deploy.sh` hace todo el proceso y, si la versión nueva no arranca, vuelve a la anterior:
+
+```sh
+sudo -u edf-dashboard /opt/edf-dashboard/app/scripts/deploy.sh
+```
+
+1. Descarga `origin/main`. Se niega si hay cambios locales en ficheros del repositorio.
+2. Instala dependencias (`npm ci`).
+3. Construye en `dist-next/` y lo cambia por `dist/` al terminar, así que el panel en marcha no sirve una build a medias.
+4. Reinicia el servicio y espera a que `/api/health` responda (30 s).
+5. **Si algo falla** después de cambiar de versión (instalación, build o salud), vuelve al commit anterior, restaura su `dist/` y reinicia. Termina con error.
+
+Para reiniciar, el script usa `sudo -n systemctl restart edf-dashboard`: necesita la regla de `sudoers` del apartado siguiente. Si lo ejecutas tú con un usuario que ya puede usar `sudo`, no hace falta. `npm prune --omit=dev` ya no tiene sentido: cada despliegue vuelve a instalar las dependencias de desarrollo, que hacen falta para construir.
+
+El método manual sigue valiendo:
+
 ```sh
 cd /opt/edf-dashboard/app
 sudo -u edf-dashboard git pull
 sudo -u edf-dashboard npm ci
 sudo -u edf-dashboard npm run build
-sudo -u edf-dashboard npm prune --omit=dev   # si lo usaste al instalar
 sudo systemctl restart edf-dashboard
 ```
+
+## 6. Despliegue automático (CD)
+
+Con esto configurado, cada merge a `main` se despliega solo. El workflow `.github/workflows/deploy.yml` espera a que el CI pase en ese commit, entra por SSH con una clave que **solo puede ejecutar `scripts/deploy.sh`** y le pasa el commit. Si el despliegue falla (y vuelve a la versión anterior), la ejecución sale en rojo en *Actions* con el registro completo. Mientras falten los secretos, el workflow termina sin hacer nada y deja un aviso.
+
+En el servidor (como root):
+
+```sh
+# 1. El usuario del panel necesita un shell para el comando de SSH (la clave sigue limitada a deploy.sh)
+getent passwd edf-dashboard | cut -d: -f7          # si sale /usr/sbin/nologin o /bin/false:
+usermod -s /bin/bash edf-dashboard
+
+# 2. Permiso para reiniciar el servicio, y nada más
+echo 'edf-dashboard ALL=(root) NOPASSWD: /usr/bin/systemctl restart edf-dashboard' > /etc/sudoers.d/edf-dashboard-deploy
+chmod 440 /etc/sudoers.d/edf-dashboard-deploy
+visudo -cf /etc/sudoers.d/edf-dashboard-deploy
+```
+
+Comprueba que `systemctl` está en `/usr/bin` (`command -v systemctl`) y que `node`, `npm` y `git` están en el `PATH` de una sesión no interactiva. Si instalaste Node con nvm no lo estarán: usa el paquete de NodeSource o el de la distribución.
+
+En tu ordenador, crea una clave solo para desplegar:
+
+```sh
+ssh-keygen -t ed25519 -N '' -C 'github-actions edf-dashboard' -f edf-deploy
+```
+
+Añade la parte pública en el servidor, restringida a ejecutar el script (`restrict` desactiva terminal, reenvíos y demás):
+
+```sh
+install -d -m 700 -o edf-dashboard -g edf-dashboard /opt/edf-dashboard/.ssh
+echo "restrict,command=\"/opt/edf-dashboard/app/scripts/deploy.sh\" $(cat edf-deploy.pub)" >> /opt/edf-dashboard/.ssh/authorized_keys
+chown edf-dashboard: /opt/edf-dashboard/.ssh/authorized_keys
+chmod 600 /opt/edf-dashboard/.ssh/authorized_keys
+```
+
+Si `sshd` limita los usuarios (`AllowUsers` o `AllowGroups` en `/etc/ssh/sshd_config`), añade `edf-dashboard`. Si el puerto SSH solo está abierto a ciertas IP, GitHub Actions no podrá entrar: sus IP cambian constantemente. En ese caso usa un *self-hosted runner* en el propio servidor.
+
+Prueba la clave desde tu ordenador. Tiene que desplegar el último `main`, o decir que no hay nada que hacer:
+
+```sh
+ssh -i edf-deploy edf-dashboard@tu-servidor
+```
+
+Guarda los secretos en GitHub, en el entorno `production` (*Settings → Environments*, que te permite además exigir aprobación antes de cada despliegue):
+
+```sh
+gh secret set DEPLOY_HOST --env production --body 'tu-servidor'
+gh secret set DEPLOY_USER --env production --body 'edf-dashboard'
+gh secret set DEPLOY_PORT --env production --body '22'          # opcional, 22 por defecto
+gh secret set DEPLOY_SSH_KEY --env production < edf-deploy
+ssh-keyscan -t ed25519 tu-servidor | gh secret set DEPLOY_KNOWN_HOSTS --env production
+```
+
+Antes de guardar `DEPLOY_KNOWN_HOSTS`, comprueba que la huella que da `ssh-keyscan -t ed25519 tu-servidor | ssh-keygen -lf -` coincide con la del servidor (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`). Si no la verificas, un tercero podría hacerse pasar por el servidor. Después borra la clave privada de tu ordenador (`rm edf-deploy`): solo la necesita GitHub.
+
+Para probar sin esperar a un merge: *Actions → Despliegue → Run workflow*. Despliega el último `main`.
 
 ## Frontend y API en orígenes distintos (`VITE_API_URL`)
 

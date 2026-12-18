@@ -48,3 +48,8 @@ Icon?
 
 # Histórico de métricas del servidor (server/services/metricsHistory.js)
 data/
+
+# Despliegue (scripts/deploy.sh)
+dist-next/
+dist-prev/
+.deploy.lock
