@@ -17,10 +17,11 @@ sudo -u edf-dashboard git clone https://github.com/edfrutos/edf-dashboard.git /o
 cd /opt/edf-dashboard/app
 sudo -u edf-dashboard npm ci
 sudo -u edf-dashboard npm run build
-sudo -u edf-dashboard npm prune --omit=dev   # opcional: en producción no hacen falta Vite ni las herramientas de test
 ```
 
 `npm start` arranca el servidor en modo producción (`NODE_ENV=production`): sirve la build de `dist/` y la API en el mismo puerto, sin Vite. Si falta `dist/`, avisa de que no encuentra los ficheros estáticos: hay que ejecutar antes `npm run build`.
+
+> **Ejecuta siempre como `edf-dashboard`** (`sudo -u edf-dashboard …`), nunca como root: un `dist/` o un `node_modules/` de root impide que el panel y `scripts/deploy.sh` los actualicen. No uses `npm prune --omit=dev`: quita Vite y después `npm run build` falla con `vite: not found`.
 
 ## 2. Configurar `.env`
 
@@ -157,7 +158,7 @@ sudo -u edf-dashboard /opt/edf-dashboard/app/scripts/deploy.sh
 4. Reinicia el servicio y espera a que `/api/health` responda (30 s).
 5. **Si algo falla** después de cambiar de versión (instalación, build o salud), vuelve al commit anterior, restaura su `dist/` y reinicia. Termina con error.
 
-Para reiniciar, el script usa `sudo -n systemctl restart edf-dashboard`: necesita la regla de `sudoers` del apartado siguiente. Si lo ejecutas tú con un usuario que ya puede usar `sudo`, no hace falta. `npm prune --omit=dev` ya no tiene sentido: cada despliegue vuelve a instalar las dependencias de desarrollo, que hacen falta para construir.
+Para reiniciar, el script usa `sudo -n systemctl restart edf-dashboard`: necesita la regla de `sudoers` del apartado siguiente. Si lo ejecutas tú con un usuario que ya puede usar `sudo`, no hace falta.
 
 El método manual sigue valiendo:
 
