@@ -1,4 +1,4 @@
-import { Domain, ServerStats, MetricsHistory, MetricsRange, ServerActivity } from '@/types/domain';
+import { Domain, ServerStats, MetricsHistory, MetricsRange, ServerActivity, LogSource, LogTail, LogLine } from '@/types/domain';
 
 export const mockDomains: Domain[] = [
   {
@@ -156,4 +156,33 @@ export function mockServerActivity(now: number = Date.now()): ServerActivity {
       host,
     })),
   };
+}
+
+export const mockLogSources: LogSource[] = [
+  { id: '1', name: 'nginx', path: '/var/log/nginx/error.log' },
+  { id: '2', name: 'Plesk', path: '/var/log/plesk/panel.log' },
+];
+
+/** Líneas de log de ejemplo (formato nginx o Plesk), la más reciente primero */
+export function mockLogTail(id: string, now: number = Date.now()): LogTail {
+  const source = mockLogSources.find((s) => s.id === id) ?? mockLogSources[0];
+  const stamp = (minutesAgo: number) => {
+    const d = new Date(now - minutesAgo * 60 * 1000);
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  };
+  const lines: LogLine[] =
+    source.id === '2'
+      ? [
+          { text: `[${stamp(8)}] 2817:6763 ERR [panel] Unable to connect to the license server`, level: 'error' },
+          { text: `[${stamp(64)}] 2817:6763 WARN [panel] Scheduled task took longer than expected`, level: 'warning' },
+          { text: `[${stamp(180)}] 2817:6763 INFO [panel] Login of admin from 203.0.113.24`, level: 'info' },
+        ]
+      : [
+          { text: `${stamp(3)} [error] 1204#0: *8812 open() "/var/www/vhosts/tienda-online.com/httpdocs/favicon.ico" failed (2: No such file or directory)`, level: 'error' },
+          { text: `${stamp(26)} [warn] 1204#0: *8790 an upstream response is buffered to a temporary file`, level: 'warning' },
+          { text: `${stamp(95)} [crit] 1204#0: *8701 SSL_do_handshake() failed (SSL: error:0A00006C:SSL routines::bad key share)`, level: 'error' },
+          { text: `${stamp(240)} [notice] 1200#0: signal process started`, level: 'info' },
+        ];
+  return { ...source, available: true, size: 48213, modifiedAt: now - 3 * 60 * 1000, truncated: true, lines };
 }

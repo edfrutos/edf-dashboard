@@ -81,6 +81,27 @@ Ajusta la ruta de `node` si no es `/usr/bin/node` (compruébala con `which node`
 
 **Histórico de métricas.** Con `PLESK_USER` y `PLESK_PASSWORD` configurados, el servidor consulta Plesk cada 5 minutos (aunque nadie tenga el panel abierto) y guarda 7 días de CPU, RAM y disco en `data/metrics-history.json`, dentro del directorio de la aplicación. `ReadWritePaths` ya permite escribirlo, y `git pull` no lo toca (`data/` está en `.gitignore`). Si borras el directorio o reinstalas en otra ruta, el histórico empieza de cero. En los registros verás `[metrics] Histórico de métricas en …` al arrancar.
 
+**Registros del servidor (`LOG_FILES`).** La tarjeta «Registros del servidor» de `/servidor` muestra las últimas 200 líneas de los ficheros que enumeres en `LOG_FILES` (solo esos; el navegador no puede pedir otras rutas):
+
+```sh
+LOG_FILES=nginx=/var/log/nginx/error.log,Apache=/var/log/apache2/error.log,Plesk=/var/log/plesk/panel.log
+```
+
+En CentOS/AlmaLinux el log de Apache es `/var/log/httpd/error_log`. Los de cada dominio están en `/var/www/vhosts/system/<dominio>/logs/error_log`.
+
+El usuario `edf-dashboard` tiene que poder leerlos. Compruébalo con `sudo -u edf-dashboard head -1 /var/log/nginx/error.log`; si responde *Permission denied*, mira el grupo del fichero con `ls -l`:
+
+- **Si el grupo es `adm`** (lo normal en Debian y Ubuntu para nginx y Apache), añade `SupplementaryGroups=adm` en la sección `[Service]` del servicio. Equivale a `sudo usermod -aG adm edf-dashboard`, pero solo afecta al panel.
+- **Si no**, da permiso de lectura con ACL. Con `-d` también valen para los ficheros nuevos que cree la rotación de logs:
+
+  ```sh
+  sudo setfacl -m u:edf-dashboard:x /var/log/plesk          # poder entrar en el directorio
+  sudo setfacl -m u:edf-dashboard:r /var/log/plesk/panel.log
+  sudo setfacl -d -m u:edf-dashboard:r /var/log/plesk       # ficheros futuros
+  ```
+
+`ProtectSystem=strict` no impide leer `/var/log`: solo bloquea la escritura. Tras cambiar el servicio, `sudo systemctl daemon-reload && sudo systemctl restart edf-dashboard`. Si un fichero no se puede leer, la tarjeta lo dice y en `journalctl -u edf-dashboard` aparece `[logs] … no tiene permiso de lectura`.
+
 ```sh
 sudo systemctl daemon-reload
 sudo systemctl enable --now edf-dashboard

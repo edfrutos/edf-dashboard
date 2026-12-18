@@ -49,6 +49,25 @@ export function mockServerActivity() {
   };
 }
 
+export const mockLogSources = [
+  { id: '1', name: 'nginx', path: '/var/log/nginx/error.log' },
+  { id: '2', name: 'Plesk', path: '/var/log/plesk/panel.log' },
+];
+
+/** Final de cada log: nginx con un error, un aviso y una nota; Plesk con una sola línea */
+export function mockLogTail(id: string) {
+  const source = mockLogSources.find((s) => s.id === id) ?? mockLogSources[0];
+  const lines =
+    source.id === '2'
+      ? [{ text: '[2026-12-18 10:00:00.000] 2817:6763 ERR [panel] Unable to connect to the license server', level: 'error' }]
+      : [
+          { text: '2026/12/18 10:05:00 [error] 1204#0: *8812 open() "/var/www/favicon.ico" failed', level: 'error' },
+          { text: '2026/12/18 10:04:00 [warn] 1204#0: an upstream response is buffered', level: 'warning' },
+          { text: '2026/12/18 10:03:00 [notice] 1200#0: signal process started', level: 'info' },
+        ];
+  return { ...source, available: true, size: 48213, modifiedAt: Date.now() - 3 * 60 * 1000, truncated: true, lines };
+}
+
 export const mockUser = { login: 'admin', name: 'admin', email: null, type: 'admin', company: null };
 export const mockConfig = { pleskPanelBase: null, sshHost: null };
 export const mockClients: unknown[] = [];
@@ -69,6 +88,11 @@ export async function setupApiMock(page: Page) {
   await page.route('**/api/server/activity**', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockServerActivity()) })
   );
+  await page.route('**/api/server/logs**', (route) => {
+    const match = new URL(route.request().url()).pathname.match(/\/api\/server\/logs\/([^/]+)$/);
+    const body = match ? mockLogTail(match[1]) : { sources: mockLogSources };
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  });
   await page.route('**/api/user**', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockUser) })
   );
