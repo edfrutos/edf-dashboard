@@ -226,6 +226,15 @@ Antes de guardar `DEPLOY_KNOWN_HOSTS`, comprueba que la huella que da `ssh-keysc
 
 Para probar sin esperar a un merge: *Actions → Despliegue → Run workflow*. Despliega el último `main`.
 
+## Instalar como app (PWA)
+
+El panel se puede instalar como una app: en Chrome o Edge, con el icono de instalar de la barra de direcciones; en Safari (iPhone/iPad), con *Compartir → Añadir a pantalla de inicio*. Solo funciona por **HTTPS** (las opciones A y B lo cumplen) o en `localhost`.
+
+- **Sin conexión** la interfaz abre igualmente y muestra los últimos datos de la API guardados en el dispositivo, de como mucho 24 horas, con un aviso y su fecha. No se guardan `/api/health` ni los registros del servidor. Lo que no estaba guardado aparece como datos de ejemplo, rotulado.
+- **Ojo en equipos compartidos:** esos datos quedan en el navegador (Cache Storage). Para borrarlos, en Chrome: *Configuración → Privacidad → Datos de sitios*, o en DevTools *Application → Storage → Clear site data*.
+- **Actualizaciones:** tras cada despliegue, el panel abierto avisa de que hay una versión nueva y se actualiza al pulsar «Actualizar» (no a mitad de una tarea). Comprueba si hay versión nueva cada hora.
+- El manifiesto se pide con credenciales (`crossorigin="use-credentials"`), así que la instalación funciona con la contraseña del panel. El navegador la pide antes, al abrir la página.
+
 ## Frontend y API en orígenes distintos (`VITE_API_URL`)
 
 No hace falta en ninguna de las dos opciones anteriores: el frontend llama a `/api` en su mismo origen. Solo sirve si publicas el frontend (`dist/`) en un sitio y la API (`npm run dev:server`, `server/index.js`) en otro:

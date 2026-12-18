@@ -10,7 +10,11 @@ export default defineConfig({
         extends: false,
         plugins: [react()],
         resolve: {
-          alias: { "@": path.resolve(import.meta.dirname, "./src") },
+          alias: {
+            "@": path.resolve(import.meta.dirname, "./src"),
+            // El plugin PWA no se carga aquí: su módulo virtual se sustituye por un mock
+            "virtual:pwa-register/react": path.resolve(import.meta.dirname, "./src/test/mocks/pwaRegister.ts"),
+          },
         },
         test: {
           name: "frontend",

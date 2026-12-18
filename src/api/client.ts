@@ -1,8 +1,17 @@
+import { reportApiNetworkError, reportApiResponse } from '@/lib/connection';
+
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
 async function fetchApi<T>(path: string): Promise<T> {
-  // credentials: 'include' para enviar la autenticación Basic si VITE_API_URL es de otro origen
-  const res = await fetch(`${API_BASE}${path}`, { credentials: 'include' });
+  let res: Response;
+  try {
+    // credentials: 'include' para enviar la autenticación Basic si VITE_API_URL es de otro origen
+    res = await fetch(`${API_BASE}${path}`, { credentials: 'include' });
+  } catch (err) {
+    reportApiNetworkError();
+    throw err;
+  }
+  reportApiResponse(res);
   if (!res.ok) {
     const err = await res.json().catch(() => ({ message: res.statusText }));
     throw new Error(err.message || `API error ${res.status}`);

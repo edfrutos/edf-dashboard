@@ -1,6 +1,7 @@
 import { ReactNode } from 'react';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
+import { OfflineBanner } from '@/components/pwa/OfflineBanner';
 
 interface DashboardLayoutProps {
   children: ReactNode;
@@ -18,6 +19,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
       <Sidebar />
       <div className="ml-64">
         <Header />
+        <OfflineBanner />
         <main id="main-content" className="p-6" tabIndex={-1}>
           {children}
         </main>
