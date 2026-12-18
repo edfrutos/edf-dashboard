@@ -139,7 +139,7 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 - [x] **Dominios inactivos en la campana**: Aviso leve por cada dominio suspendido o desactivado (sus subdominios inactivos se agrupan en él); `PLESK_DOMAINS_EXPECTED_INACTIVE` excluye los que lo están a propósito, sus subdominios y sus alertas SSL
 - [x] **Tests unitarios del servidor**: `server/test/` (seguridad, XML API, rutas); Vitest con proyectos `frontend` y `server`
 - [x] **Tests de componentes**: `NotificationsMenu`, `DomainsTable`, `ServerStatus`, `DomainCard`, `Header` (búsqueda, refresco, menú de cuenta) y las páginas `Dominios` y `SSL` (filtros, `?q=`, paginación, CSV, renovar SSL) con Testing Library + user-event
-- [ ] **CD**: Despliegue automático (la parte de CI ya está hecha)
+- [x] **CD**: Cada merge a `main` con el CI en verde se despliega por SSH (`.github/workflows/deploy.yml`) con una clave restringida a `scripts/deploy.sh`, que actualiza, construye aparte, reinicia, comprueba `/api/health` y vuelve a la versión anterior si algo falla. Configuración en `docs/despliegue.md` §6; sin los secretos `DEPLOY_*` no hace nada
 
 #### Prioridad baja
 
@@ -298,6 +298,7 @@ edf-dashboard/
 | 2026-12-15 | Dominios inactivos en la campana, con `PLESK_DOMAINS_EXPECTED_INACTIVE` para excluir los que lo están a propósito |
 | 2026-12-17 | Tests de componentes de `DomainCard`, `Header` y las páginas `Dominios` y `SSL` (28 tests nuevos) |
 | 2026-12-17 | Histórico de CPU, RAM y disco: muestreador en el backend (`server/services/metricsHistory.js`), `/api/server/history` y gráficas en `/servidor` con Recharts |
+| 2026-12-18 | Despliegue automático: `scripts/deploy.sh` (con vuelta atrás) y workflow `deploy.yml` por SSH tras el CI |
 | 2026-12-18 | Registros del servidor en `/servidor`: final de los logs de `LOG_FILES` (`logFiles.js`, `/api/server/logs`, `LogsCard`) |
 | 2026-12-18 | Actividad reciente en `/servidor`: Registro de acciones de Plesk (`getActionLog` en `pleskXml.js`, `/api/server/activity`, `ActivityLogCard`) |
 
