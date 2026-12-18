@@ -298,6 +298,7 @@ edf-dashboard/
 | 2026-12-15 | Dominios inactivos en la campana, con `PLESK_DOMAINS_EXPECTED_INACTIVE` para excluir los que lo están a propósito |
 | 2026-12-17 | Tests de componentes de `DomainCard`, `Header` y las páginas `Dominios` y `SSL` (28 tests nuevos) |
 | 2026-12-17 | Histórico de CPU, RAM y disco: muestreador en el backend (`server/services/metricsHistory.js`), `/api/server/history` y gráficas en `/servidor` con Recharts |
+| 2026-12-18 | `overrides` de `glob` (14) y `minimatch` (11) en `workbox-build`/`filelist`: cierran 3 alertas de Dependabot (solo de build) que Dependabot no podía actualizar |
 | 2026-12-18 | PWA: instalable, modo sin conexión con los últimos datos guardados y aviso de versión nueva |
 | 2026-12-18 | Despliegue automático: `scripts/deploy.sh` (con vuelta atrás) y workflow `deploy.yml` por SSH tras el CI |
 | 2026-12-18 | Registros del servidor en `/servidor`: final de los logs de `LOG_FILES` (`logFiles.js`, `/api/server/logs`, `LogsCard`) |
