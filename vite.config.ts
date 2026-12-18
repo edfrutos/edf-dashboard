@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { VitePWA } from "vite-plugin-pwa";
 import path from "path";
 
 // https://vitejs.dev/config/
@@ -25,7 +26,75 @@ export default defineConfig({
     host: "127.0.0.1",
     proxy: {},
   },
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    // PWA: se puede instalar como app y la interfaz abre sin conexión con los últimos datos vistos.
+    // Solo en la build de producción (en desarrollo no hay service worker).
+    VitePWA({
+      // La nueva versión se instala cuando el usuario lo acepta (UpdatePrompt), no a mitad de una tarea
+      registerType: "prompt",
+      // El panel lleva autenticación Basic: sin credenciales el navegador no podría leer el manifiesto
+      useCredentials: true,
+      includeAssets: ["favicon.ico", "apple-touch-icon.png", "icon.svg"],
+      manifest: {
+        name: "EDF Dashboard",
+        short_name: "EDF Dashboard",
+        description: "Panel de administración de dominios y servidor Plesk",
+        lang: "es",
+        start_url: "/",
+        scope: "/",
+        display: "standalone",
+        background_color: "#080c16",
+        theme_color: "#080c16",
+        icons: [
+          { src: "pwa-192x192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+          { src: "pwa-512x512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+          { src: "maskable-512x512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+        ],
+      },
+      workbox: {
+        // Las rutas de la SPA abren sin conexión; la API nunca recibe index.html
+        navigateFallback: "/index.html",
+        navigateFallbackDenylist: [/^\/api\//],
+        globPatterns: ["**/*.{js,css,html,svg,png,ico,woff2}"],
+        cleanupOutdatedCaches: true,
+        runtimeCaching: [
+          {
+            // Datos de la API: siempre de la red; solo si la red falla, la última respuesta guardada (máx. 24 h).
+            // /api/health y los logs no se guardan: no tiene sentido verlos antiguos.
+            urlPattern: ({ url, request, sameOrigin }) =>
+              sameOrigin &&
+              request.method === "GET" &&
+              url.pathname.startsWith("/api/") &&
+              url.pathname !== "/api/health" &&
+              !url.pathname.startsWith("/api/server/logs"),
+            handler: "NetworkFirst",
+            options: {
+              cacheName: "api",
+              expiration: { maxEntries: 50, maxAgeSeconds: 24 * 60 * 60 },
+              cacheableResponse: { statuses: [200] },
+              plugins: [
+                {
+                  // Marca lo que sale de la caché (la red falló): el cliente lo detecta y avisa (OfflineBanner)
+                  cachedResponseWillBeUsed: async ({ cachedResponse }) => {
+                    if (!cachedResponse) return cachedResponse;
+                    const headers = new Headers(cachedResponse.headers);
+                    headers.set("X-Served-From-Cache", "1");
+                    return new Response(await cachedResponse.blob(), {
+                      status: cachedResponse.status,
+                      statusText: cachedResponse.statusText,
+                      headers,
+                    });
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    }),
+  ],
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),

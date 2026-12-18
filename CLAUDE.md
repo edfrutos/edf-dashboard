@@ -21,6 +21,7 @@ npm run test         # Tests unitarios con Vitest (una sola pasada)
 npm run test:watch   # Tests unitarios en modo watch
 npm run test:e2e     # Tests E2E con Playwright (arranca el servidor solo si no está activo)
 npm run test:e2e:ui  # Tests E2E con interfaz visual de Playwright
+npm run test:e2e:pwa # PWA contra la build de producción con auth Basic (service worker, manifiesto, sin conexión)
 scripts/deploy.sh    # En el servidor: actualiza a origin/main, construye, reinicia y vuelve atrás si falla
 ```
 
@@ -46,6 +47,7 @@ Primera vez con Playwright: `npx playwright install` (descarga navegadores).
 - `data/mockData.ts` — datos de ejemplo usados como fallback cuando la API no responde.
 - `components/dashboard/` — `DomainsTable`, `DomainCard`, `ServerStatus`, `StatsCard`, `StatusBadge`.
 - `components/layout/` — `DashboardLayout`, `Header`, `Sidebar`.
+- `components/pwa/` — `UpdatePrompt` (aviso de versión nueva) y `OfflineBanner` (sin conexión; estado en `lib/connection.ts`, alimentado por `api/client.ts`). El service worker solo existe en la build de producción (`vite.config.ts`, `vite-plugin-pwa`); en Vitest `virtual:pwa-register/react` es un mock (`src/test/mocks/pwaRegister.ts`).
 - `pages/` — rutas: `/` (Index), `/dominios`, `/ssl`, `/servidor`, `/configuracion`, `/perfil`, `/ayuda`.
 
 ### Tests

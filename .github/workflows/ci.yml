@@ -44,6 +44,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       # La API se intercepta en el navegador (e2e/fixtures/api-mock.ts): no hace falta Plesk ni .env.
       - run: npx playwright test --reporter=list,html
+      # PWA: build de producción con autenticación Basic (service worker, manifiesto, modo sin conexión)
+      - run: npm run test:e2e:pwa
       - name: Subir informe de Playwright
         if: failure()
         uses: actions/upload-artifact@v7

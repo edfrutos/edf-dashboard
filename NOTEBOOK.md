@@ -144,7 +144,7 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 #### Prioridad baja
 
 - [ ] **Multi-servidor**: Gestionar varios Plesk desde un solo dashboard
-- [ ] **PWA**: Instalación como app y modo offline básico
+- [x] **PWA**: Instalable como app (`vite-plugin-pwa`, manifiesto con credenciales por la autenticación Basic, iconos en `public/`). Sin conexión abre con los últimos datos de la API guardados (≤ 24 h, NetworkFirst) y un aviso con su fecha (`OfflineBanner`, `src/lib/connection.ts`: el service worker marca las respuestas de caché con `X-Served-From-Cache`). Aviso de versión nueva tras cada despliegue (`UpdatePrompt`). Test contra la build de producción: `npm run test:e2e:pwa`
 - [ ] **Dashboard personalizable**: Widgets configurables en el panel principal
 
 #### Descartado
@@ -298,6 +298,7 @@ edf-dashboard/
 | 2026-12-15 | Dominios inactivos en la campana, con `PLESK_DOMAINS_EXPECTED_INACTIVE` para excluir los que lo están a propósito |
 | 2026-12-17 | Tests de componentes de `DomainCard`, `Header` y las páginas `Dominios` y `SSL` (28 tests nuevos) |
 | 2026-12-17 | Histórico de CPU, RAM y disco: muestreador en el backend (`server/services/metricsHistory.js`), `/api/server/history` y gráficas en `/servidor` con Recharts |
+| 2026-12-18 | PWA: instalable, modo sin conexión con los últimos datos guardados y aviso de versión nueva |
 | 2026-12-18 | Despliegue automático: `scripts/deploy.sh` (con vuelta atrás) y workflow `deploy.yml` por SSH tras el CI |
 | 2026-12-18 | Registros del servidor en `/servidor`: final de los logs de `LOG_FILES` (`logFiles.js`, `/api/server/logs`, `LogsCard`) |
 | 2026-12-18 | Actividad reciente en `/servidor`: Registro de acciones de Plesk (`getActionLog` en `pleskXml.js`, `/api/server/activity`, `ActivityLogCard`) |
