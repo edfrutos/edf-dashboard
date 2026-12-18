@@ -45,7 +45,7 @@ Primera vez con Playwright: `npx playwright install` (descarga navegadores).
 - `api/queries.ts` — todos los hooks de React Query. Polling cada **5 minutos** (un intervalo menor puede hacer que la protección del servidor —Fail2Ban o Imunify360— bloquee la IP del dashboard). El flag `sessionStorage.useMockData=true` desactiva el fetching real y usa mock data.
 - `types/domain.ts` — modelos `Domain` y `ServerStats`. Fuente de verdad de tipos compartidos.
 - `data/mockData.ts` — datos de ejemplo usados como fallback cuando la API no responde.
-- `components/dashboard/` — `DomainsTable`, `DomainCard`, `ServerStatus`, `StatsCard`, `StatusBadge`.
+- `components/dashboard/` — `DomainsTable`, `DomainCard`, `ServerStatus`, `StatsCard`, `StatusBadge`, las tarjetas de `/servidor` y `CustomizeDashboardDialog`. El panel `/` se compone de widgets según `lib/dashboardLayout.ts` (catálogo, anchos permitidos, validación de lo guardado) y `hooks/useDashboardLayout.ts` (`localStorage`, sincronizado entre pestañas); un widget nuevo se añade en `WIDGETS`, `DEFAULT_LAYOUT` y el `switch` de `pages/Index.tsx`.
 - `components/layout/` — `DashboardLayout`, `Header`, `Sidebar`.
 - `components/pwa/` — `UpdatePrompt` (aviso de versión nueva) y `OfflineBanner` (sin conexión; estado en `lib/connection.ts`, alimentado por `api/client.ts`). El service worker solo existe en la build de producción (`vite.config.ts`, `vite-plugin-pwa`); en Vitest `virtual:pwa-register/react` es un mock (`src/test/mocks/pwaRegister.ts`).
 - `pages/` — rutas: `/` (Index), `/dominios`, `/ssl`, `/servidor`, `/configuracion`, `/perfil`, `/ayuda`.
