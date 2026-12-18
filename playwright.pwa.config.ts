@@ -20,11 +20,27 @@ export default defineConfig({
     trace: 'on-first-retry',
   },
   webServer: {
-    // Sin .env de Plesk: la API responde error salvo /api/config y /api/health, suficiente para la caché
-    command: `npm run build && NODE_ENV=production PORT=${PORT} DASHBOARD_USER=${USER} DASHBOARD_PASSWORD=${PASSWORD} node server/dev-server.js`,
+    command: 'npm run build && node server/dev-server.js',
     url: `http://127.0.0.1:${PORT}/api/health`,
     reuseExistingServer: false,
     timeout: 120_000,
+    // Entorno fijo, sea cual sea el .env local: dotenv no sobrescribe variables ya definidas (aunque
+    // estén vacías). Sin Plesk, la API responde error salvo /api/config y /api/health, que es lo que el
+    // test necesita para distinguir datos guardados de datos de ejemplo (y no consulta ningún Plesk real).
+    env: {
+      NODE_ENV: 'production',
+      PORT: String(PORT),
+      HOST: '127.0.0.1',
+      DASHBOARD_USER: USER,
+      DASHBOARD_PASSWORD: PASSWORD,
+      PLESK_URL: '',
+      PLESK_API_KEY: '',
+      PLESK_USER: '',
+      PLESK_PASSWORD: '',
+      LOG_FILES: '',
+      TLS_CERT_FILE: '',
+      TLS_KEY_FILE: '',
+    },
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
 });
