@@ -238,6 +238,7 @@ El panel puede avisarte aunque nadie lo tenga abierto. Usa los datos que ya cons
 | Plesk no responde | Tres comprobaciones fallidas seguidas (15 min) | crítico |
 
 - Cada comprobación manda **un solo mensaje** con lo nuevo y lo resuelto. Lo que siga pendiente se recuerda cada `ALERT_REMIND_HOURS` (24; `0` = nunca).
+- Al cerrarse un aviso, el mensaje dice por qué: **✅ Resuelto** si el problema se arregló («nginx vuelve a funcionar») y **🔕 Sin vigilar** si lo has excluido en el `.env` o ya no está en Plesk. Si falta el dato (Plesk no lo devuelve o no se pudo comprobar el certificado), el aviso sigue abierto.
 - **Cada despliegue reinicia el servicio**, pero eso no repite avisos: el estado se guarda en `data/alerts-state.json`.
 - Si un aviso no llega por ningún canal, se reintenta en la siguiente comprobación.
 - Servicios, disco, RAM y caídas necesitan `PLESK_USER` y `PLESK_PASSWORD`. Sin ellos, solo se vigilan los certificados.
