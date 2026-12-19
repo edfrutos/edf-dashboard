@@ -7,6 +7,7 @@ import express from 'express';
 import ViteExpress from 'vite-express';
 import { appRouter } from './routes/app.js';
 import { startMetricsSampler } from './routes/server.js';
+import { startAlerts } from './routes/alerts.js';
 import { basicAuth, listen, resolveListenConfig } from './security.js';
 
 process.on('uncaughtException', (err) => {
@@ -36,8 +37,11 @@ const server = listen(app, { port: PORT, host: HOST, tls: TLS }, (scheme) => {
 
 ViteExpress.bind(app, server);
 
-// Histórico de CPU, RAM y disco (Plesk no lo guarda)
-startMetricsSampler();
+// Avisos por correo y Telegram (antes del muestreo, para escuchar su primera comprobación) e
+// histórico de CPU, RAM y disco (Plesk no lo guarda)
+startAlerts()
+  .catch((err) => console.error('[alerts] No se pudieron arrancar los avisos:', err.message))
+  .finally(() => startMetricsSampler());
 
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {

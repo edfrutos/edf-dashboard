@@ -8,6 +8,7 @@ import { getCertificateInfo, getCertificatesForDomains } from '../services/sslCe
 import { getActionLog, getServerStatistics, getWebspaceStatsBatch } from '../services/pleskXml.js';
 import { appRouter } from '../routes/app.js';
 import { metricsSampler, resetActivityCache } from '../routes/server.js';
+import { setAlertMonitor } from '../routes/alerts.js';
 
 vi.mock('../services/plesk.js', async (importOriginal) => ({
   PleskApiError: (await importOriginal()).PleskApiError,
@@ -365,5 +366,36 @@ describe('GET /api/config', () => {
   it('sin PLESK_URL no expone nada', async () => {
     vi.stubEnv('PLESK_URL', '');
     expect((await get('/config')).body).toEqual({ pleskPanelBase: null, sshHost: null });
+  });
+});
+
+describe('/api/alerts', () => {
+  afterEach(async () => {
+    const { AlertMonitor } = await import('../services/alertMonitor.js');
+    setAlertMonitor(new AlertMonitor({ channels: [], fetchDomains: vi.fn() }));
+  });
+
+  it('sin canales indica que están desactivados', async () => {
+    const { status, body } = await get('/alerts');
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ enabled: false, channels: [], active: [] });
+    expect(body.settings).toEqual({ diskPercent: 90, ramPercent: 95, sslDays: 14, remindHours: 24 });
+  });
+
+  it('la prueba exige la cabecera propia, canales y un tiempo entre envíos', async () => {
+    const { AlertMonitor } = await import('../services/alertMonitor.js');
+    const post = (headers = { 'X-EDF-Request': '1' }) => fetch(`${baseUrl}/alerts/test`, { method: 'POST', headers });
+    expect((await post({})).status).toBe(403);
+    expect((await post()).status).toBe(409);
+
+    const send = vi.fn().mockResolvedValue();
+    setAlertMonitor(new AlertMonitor({ channels: [{ name: 'email', target: 'yo@example.com', send }], fetchDomains: vi.fn() }));
+    const ok = await post();
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ results: [{ channel: 'email', ok: true }] });
+    const again = await post();
+    expect(again.status).toBe(429);
+    expect(again.headers.get('retry-after')).toBe('30');
+    expect((await get('/alerts')).status).toBe(200);
   });
 });

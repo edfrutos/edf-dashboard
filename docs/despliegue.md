@@ -226,6 +226,68 @@ Antes de guardar `DEPLOY_KNOWN_HOSTS`, comprueba que la huella que da `ssh-keysc
 
 Para probar sin esperar a un merge: *Actions → Despliegue → Run workflow*. Despliega el último `main`.
 
+## 7. Avisos por correo y Telegram
+
+El panel puede avisarte aunque nadie lo tenga abierto. Usa los datos que ya consulta cada 5 minutos:
+
+| Aviso | Cuándo | Gravedad |
+|---|---|---|
+| Servicio detenido | Dos comprobaciones seguidas (10 min). No cuenta los de `PLESK_SERVICES_EXPECTED_STOPPED` | crítico |
+| Disco o RAM altos | Uso ≥ `ALERT_DISK_PERCENT` (90 %) o ≥ `ALERT_RAM_PERCENT` (95 %); se da por resuelto 5 puntos por debajo | aviso (crítico desde el 98 %) |
+| SSL | Vencido, no confiable o que vence en ≤ `ALERT_SSL_DAYS` (14) días. Se comprueba cada 6 h; no cuenta los dominios de `PLESK_DOMAINS_EXPECTED_INACTIVE` | crítico o aviso |
+| Plesk no responde | Tres comprobaciones fallidas seguidas (15 min) | crítico |
+
+- Cada comprobación manda **un solo mensaje** con lo nuevo y lo resuelto. Lo que siga pendiente se recuerda cada `ALERT_REMIND_HOURS` (24; `0` = nunca).
+- **Cada despliegue reinicia el servicio**, pero eso no repite avisos: el estado se guarda en `data/alerts-state.json`.
+- Si un aviso no llega por ningún canal, se reintenta en la siguiente comprobación.
+- Servicios, disco, RAM y caídas necesitan `PLESK_USER` y `PLESK_PASSWORD`. Sin ellos, solo se vigilan los certificados.
+
+Configura uno de los dos canales o los dos en el `.env` y reinicia con `sudo systemctl restart edf-dashboard`. Después, en **Configuración → Avisos por correo y Telegram**, pulsa **Enviar mensaje de prueba**.
+
+### Telegram
+
+1. En Telegram, abre **@BotFather**, envía `/newbot` y sigue los pasos. Te dará un **token** como `123456789:AA…`. Trátalo como una contraseña.
+2. Abre el chat con tu bot nuevo y envíale cualquier mensaje. Un bot no puede escribirte hasta que tú le hablas primero.
+3. Para conseguir tu **chat id**, ejecuta en el servidor (cambia `<TOKEN>`):
+
+   ```bash
+   curl -s "https://api.telegram.org/bot<TOKEN>/getUpdates" | grep -o '"chat":{"id":-\?[0-9]*'
+   ```
+
+   Sale algo como `"chat":{"id":123456789`. Para un grupo, añade el bot al grupo, escribe algo allí y usa el id negativo que aparezca.
+4. En el `.env`:
+
+   ```env
+   TELEGRAM_BOT_TOKEN=123456789:AA…
+   TELEGRAM_CHAT_ID=123456789
+   ```
+
+El servidor tiene que poder conectar con `api.telegram.org` por HTTPS (puerto 443 de salida).
+
+### Correo
+
+Con el panel en el propio servidor de Plesk, basta con el destinatario. El correo sale por el Postfix de Plesk (`localhost:25`, sin contraseña):
+
+```env
+ALERT_EMAIL_TO=tu-correo@ejemplo.com
+# Remitente: mejor una dirección de un dominio alojado en este Plesk, con SPF y DKIM activos,
+# para que Gmail u Outlook no lo manden a spam
+ALERT_EMAIL_FROM=EDF Dashboard <avisos@tu-dominio.es>
+```
+
+Para otro servidor SMTP (el de tu proveedor de correo, por ejemplo):
+
+```env
+SMTP_HOST=smtp.ejemplo.com
+SMTP_PORT=587          # 465 con SMTP_SECURE=1
+SMTP_USER=avisos@ejemplo.com
+SMTP_PASSWORD=…
+```
+
+En `localhost` no se valida el certificado de Postfix: es el del hostname, no el de «localhost», y el correo no sale de la máquina. Con cualquier otro servidor, la validación TLS es estricta.
+
+Si la prueba falla, el panel muestra el motivo (por ejemplo `Connection refused` o `Invalid login`) y lo deja en el registro: `journalctl -u edf-dashboard | grep alerts`.
+
 ## Instalar como app (PWA)
 
 El panel se puede instalar como una app: en Chrome o Edge, con el icono de instalar de la barra de direcciones; en Safari (iPhone/iPad), con *Compartir → Añadir a pantalla de inicio*. Solo funciona por **HTTPS** (las opciones A y B lo cumplen) o en `localhost`.

@@ -1,0 +1,94 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { AlertsCard } from '@/components/dashboard/AlertsCard';
+import type { AlertsStatus } from '@/types/domain';
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+const base: AlertsStatus = {
+  enabled: true,
+  channels: [{ name: 'email', target: 'yo@example.com' }],
+  settings: { diskPercent: 90, ramPercent: 95, sslDays: 14, remindHours: 24 },
+  serverChecks: true,
+  lastSslCheckAt: null,
+  lastSent: null,
+  active: [],
+};
+
+function mockFetch(status: AlertsStatus, testResponse?: { status: number; body: unknown }) {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/alerts/test')) {
+      return new Response(JSON.stringify(testResponse?.body ?? {}), { status: testResponse?.status ?? 200 });
+    }
+    return new Response(JSON.stringify(status), { status: 200 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+function renderCard() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <AlertsCard />
+    </QueryClientProvider>,
+  );
+}
+
+describe('AlertsCard', () => {
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  it('desactivados: explica qué variables configurar y no ofrece prueba', async () => {
+    mockFetch({ ...base, enabled: false, channels: [] });
+    renderCard();
+    expect(await screen.findByText(/Desactivados/)).toBeInTheDocument();
+    expect(screen.getByText('ALERT_EMAIL_TO')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Enviar mensaje de prueba' })).not.toBeInTheDocument();
+  });
+
+  it('activos: muestra canales, qué vigila, avisos pendientes y el último envío', async () => {
+    mockFetch({
+      ...base,
+      active: [{ key: 'service:web', severity: 'critical', title: 'Servicio detenido: Web', detail: 'detenido', since: Date.now(), notified: false }],
+      lastSent: { at: Date.now(), results: [{ channel: 'email', ok: false, error: 'Connection refused' }] },
+    });
+    renderCard();
+    expect(await screen.findByText('yo@example.com')).toBeInTheDocument();
+    expect(screen.getByText(/disco ≥ 90 %, RAM ≥ 95 %/)).toBeInTheDocument();
+    expect(screen.getByText(/cada 24 h/)).toBeInTheDocument();
+    expect(screen.getByText('Servicio detenido: Web')).toBeInTheDocument();
+    expect(screen.getByText(/pendiente de confirmar o de enviar/)).toBeInTheDocument();
+    expect(screen.getByText(/Correo: falló \(Connection refused\)/)).toBeInTheDocument();
+  });
+
+  it('sin XML API avisa de que solo vigila los certificados', async () => {
+    mockFetch({ ...base, serverChecks: false });
+    renderCard();
+    expect(await screen.findByText(/solo avisa de certificados SSL/)).toBeInTheDocument();
+  });
+
+  it('envía la prueba con la cabecera propia y muestra el resultado', async () => {
+    const fetchMock = mockFetch(base, { status: 200, body: { results: [{ channel: 'email', ok: true }] } });
+    renderCard();
+    await userEvent.click(await screen.findByRole('button', { name: 'Enviar mensaje de prueba' }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Mensaje de prueba enviado', { description: 'Correo: enviado' }));
+    const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/alerts/test'))!;
+    expect(call[1]).toMatchObject({ method: 'POST', headers: { 'X-EDF-Request': '1' } });
+  });
+
+  it('un 429 se muestra como error con el motivo', async () => {
+    mockFetch(base, { status: 429, body: { message: 'Espera 20 s antes de otra prueba' } });
+    renderCard();
+    await userEvent.click(await screen.findByRole('button', { name: 'Enviar mensaje de prueba' }));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('No se pudo enviar la prueba', { description: 'Espera 20 s antes de otra prueba' }),
+    );
+  });
+});

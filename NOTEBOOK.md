@@ -143,6 +143,7 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 
 #### Prioridad baja
 
+- [x] **Avisos por correo y Telegram**: el servidor avisa aunque nadie tenga el panel abierto. Cubre servicios detenidos (confirmados en 10 min), disco o RAM sobre el umbral (con histéresis), SSL vencido, no confiable o que vence en ≤ 14 días (comprobado cada 6 h) y Plesk sin responder 15 min. Un mensaje por cambio, recordatorio cada 24 h y aviso al resolverse; el estado persiste entre reinicios (`data/alerts-state.json`). Tarjeta en Configuración con canales, avisos activos y mensaje de prueba. Guía en `docs/despliegue.md` §7
 - [ ] **Multi-servidor**: Gestionar varios Plesk desde un solo dashboard
 - [x] **PWA**: Instalable como app (`vite-plugin-pwa`, manifiesto con credenciales por la autenticación Basic, iconos en `public/`). Sin conexión abre con los últimos datos de la API guardados (≤ 24 h, NetworkFirst) y un aviso con su fecha (`OfflineBanner`, `src/lib/connection.ts`: el service worker marca las respuestas de caché con `X-Served-From-Cache`). Aviso de versión nueva tras cada despliegue (`UpdatePrompt`). Test contra la build de producción: `npm run test:e2e:pwa`
 - [x] **Dashboard personalizable**: botón «Personalizar» en `/` para mostrar, ocultar, ordenar y elegir el ancho de los widgets (resumen, dominios, estado del servidor, histórico, actividad reciente y registros). Se guarda por navegador en `localStorage` (`src/lib/dashboardLayout.ts`, validado y completado con los valores por defecto), igual que la vista tarjetas/tabla. Los widgets ocultos no se montan ni piden datos
@@ -298,6 +299,7 @@ edf-dashboard/
 | 2026-12-15 | Dominios inactivos en la campana, con `PLESK_DOMAINS_EXPECTED_INACTIVE` para excluir los que lo están a propósito |
 | 2026-12-17 | Tests de componentes de `DomainCard`, `Header` y las páginas `Dominios` y `SSL` (28 tests nuevos) |
 | 2026-12-17 | Histórico de CPU, RAM y disco: muestreador en el backend (`server/services/metricsHistory.js`), `/api/server/history` y gráficas en `/servidor` con Recharts |
+| 2026-12-19 | Avisos por correo y Telegram (servicios, disco/RAM, SSL, Plesk caído) con antirrepetición y mensaje de prueba. Corregido `networkMode: 'always'`, que no había llegado a `App.tsx` con la PWA |
 | 2026-12-18 | Panel principal personalizable: widgets visibles, orden y ancho, guardados en el navegador |
 | 2026-12-18 | `overrides` de `glob` (14) y `minimatch` (11) en `workbox-build`/`filelist`: cierran 3 alertas de Dependabot (solo de build) que Dependabot no podía actualizar |
 | 2026-12-18 | PWA: instalable, modo sin conexión con los últimos datos guardados y aviso de versión nueva |

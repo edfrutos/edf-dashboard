@@ -5,12 +5,14 @@
 import { Router } from 'express';
 import { domainsRouter } from './domains.js';
 import { serverRouter } from './server.js';
+import { alertsRouter } from './alerts.js';
 import { getAdminUser, getClients, getDomains } from '../services/plesk.js';
 
 export const appRouter = Router();
 
 appRouter.use('/domains', domainsRouter);
 appRouter.use('/server', serverRouter);
+appRouter.use('/alerts', alertsRouter);
 
 appRouter.get('/health', (_, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });

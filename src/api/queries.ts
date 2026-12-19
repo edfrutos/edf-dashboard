@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
 import type { MetricsRange } from '@/types/domain';
 
@@ -112,5 +112,26 @@ export function useClients() {
     refetchInterval: forceMock ? false : REFRESH_INTERVAL,
     enabled: !forceMock,
     retry: (failureCount, error) => failureCount < 2 && !String(error?.message).includes('401'),
+  });
+}
+
+/** Estado de los avisos por correo y Telegram (sin datos de ejemplo: con ellos no hay servidor que vigilar) */
+export function useAlertsStatus() {
+  const forceMock = useForceMockData();
+  return useQuery({
+    queryKey: ['alerts', forceMock],
+    queryFn: api.getAlerts,
+    staleTime: 60 * 1000,
+    refetchInterval: forceMock ? false : REFRESH_INTERVAL,
+    enabled: !forceMock,
+    retry: 1,
+  });
+}
+
+export function useSendTestAlert() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.sendTestAlert,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['alerts'] }),
   });
 }

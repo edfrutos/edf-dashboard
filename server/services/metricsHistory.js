@@ -81,7 +81,27 @@ export class MetricsSampler {
     this.intervalMs = intervalMs;
     this.retentionMs = retentionMs;
     this.now = now;
+    this.listeners = new Set();
     this.reset();
+  }
+
+  /**
+   * Escucha el resultado de cada muestreo periódico (no de las consultas del navegador):
+   * { ok: true, stats, at } o { ok: false, error, at }. Devuelve la función para dejar de escuchar.
+   */
+  onTick(listener) {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  emitTick(result) {
+    for (const listener of this.listeners) {
+      try {
+        listener(result);
+      } catch (err) {
+        console.error('[metrics] Error en un oyente del muestreo:', err.message);
+      }
+    }
   }
 
   reset() {
@@ -168,8 +188,12 @@ export class MetricsSampler {
   async start() {
     await this.load();
     const tick = () =>
-      this.getStats({ maxAgeMs: this.intervalMs * 0.8 }).catch((err) =>
-        console.error('[metrics] Muestreo fallido:', err.message),
+      this.getStats({ maxAgeMs: this.intervalMs * 0.8 }).then(
+        (stats) => this.emitTick({ ok: true, stats, at: this.now() }),
+        (err) => {
+          console.error('[metrics] Muestreo fallido:', err.message);
+          this.emitTick({ ok: false, error: err, at: this.now() });
+        },
       );
     tick();
     this.timer = setInterval(tick, this.intervalMs);

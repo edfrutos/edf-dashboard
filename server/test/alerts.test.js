@@ -1,0 +1,285 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import fs from 'fs/promises';
+import os from 'os';
+import path from 'path';
+import {
+  AlertTracker,
+  daysUntil,
+  evaluateServer,
+  evaluateSsl,
+  formatAlertMessage,
+  getAlertSettings,
+} from '../services/alerts.js';
+import { emailChannel, getChannels, sendToAll, telegramChannel } from '../services/notifiers.js';
+import { AlertMonitor, TEST_COOLDOWN_MS } from '../services/alertMonitor.js';
+
+const settings = getAlertSettings({});
+const NOW = Date.parse('2026-12-19T10:00:00Z');
+
+const stats = (over = {}) => ({
+  metricsAvailable: true,
+  hostname: 'srv.example.com',
+  ramUsage: 4,
+  ramTotal: 10,
+  diskUsage: 50,
+  diskTotal: 100,
+  services: [
+    { id: 'web', title: 'Web Server', state: 'running' },
+    { id: 'fail2ban', title: 'Fail2Ban', state: 'stopped', expectedStopped: true },
+  ],
+  ...over,
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('getAlertSettings', () => {
+  it('usa los valores por defecto y descarta los fuera de rango', () => {
+    expect(getAlertSettings({})).toEqual({ diskPercent: 90, ramPercent: 95, sslDays: 14, remindHours: 24, panelUrl: null });
+    expect(getAlertSettings({ ALERT_DISK_PERCENT: '80', ALERT_RAM_PERCENT: '150', ALERT_REMIND_HOURS: '0', ALERT_PANEL_URL: 'https://panel.example.com/' }))
+      .toMatchObject({ diskPercent: 80, ramPercent: 95, remindHours: 0, panelUrl: 'https://panel.example.com' });
+  });
+});
+
+describe('evaluateServer', () => {
+  it('sin problemas no hay condiciones; los detenidos a propósito no cuentan', () => {
+    expect(evaluateServer({ ok: true, stats: stats() }, settings)).toEqual({ scope: ['plesk', 'service', 'disk', 'ram'], conditions: [] });
+  });
+
+  it('detecta servicios detenidos y uso por encima del umbral', () => {
+    const { conditions } = evaluateServer(
+      { ok: true, stats: stats({ diskUsage: 92, ramUsage: 9.9, services: [{ id: 'nginx', title: 'nginx', state: 'stopped' }] }) },
+      settings,
+    );
+    expect(conditions.map((c) => [c.key, c.severity, c.title])).toEqual([
+      ['service:nginx', 'critical', 'Servicio detenido: nginx'],
+      ['disk', 'warning', 'Disco al 92 %'],
+      ['ram', 'critical', 'RAM al 99 %'],
+    ]);
+  });
+
+  it('con histéresis: un aviso activo solo se resuelve 5 puntos por debajo del umbral', () => {
+    const at = (disk, active) => evaluateServer({ ok: true, stats: stats({ diskUsage: disk }) }, settings, () => active).conditions;
+    expect(at(88, false)).toEqual([]);
+    expect(at(88, true).map((c) => c.key)).toEqual(['disk']);
+    expect(at(84, true)).toEqual([]);
+  });
+
+  it('si Plesk falla solo evalúa la caída (no da por resuelto lo demás)', () => {
+    expect(evaluateServer({ ok: false, error: new Error('ECONNREFUSED') }, settings)).toEqual({
+      scope: ['plesk'],
+      conditions: [{ key: 'plesk', severity: 'critical', title: 'Plesk no responde', detail: 'ECONNREFUSED' }],
+    });
+    expect(evaluateServer({ ok: true, stats: { metricsAvailable: false } }, settings).conditions[0].detail).toMatch(/XML API/);
+  });
+});
+
+describe('evaluateSsl', () => {
+  const domain = (name, sslStatus, sslExpiry, extra = {}) => ({ name, sslStatus, sslExpiry, ...extra });
+
+  it('avisa de vencidos, no confiables y de los que vencen dentro del plazo', () => {
+    const { conditions } = evaluateSsl(
+      [
+        domain('ok.es', 'valid', '2027-06-01'),
+        domain('pronto.es', 'expiring', '2026-12-29'),
+        domain('lejos.es', 'expiring', '2027-01-10'),
+        domain('vencido.es', 'expired', '2026-12-01'),
+        domain('auto.es', 'untrusted', '2027-06-01', { sslError: 'DEPTH_ZERO_SELF_SIGNED_CERT' }),
+        domain('red.es', 'unknown', ''),
+        domain('apagado.es', 'expired', '2026-01-01', { expectedInactive: true }),
+        domain('PRONTO.es', 'expiring', '2026-12-29'),
+      ],
+      settings,
+      NOW,
+    );
+    expect(conditions.map((c) => [c.key, c.severity, c.detail])).toEqual([
+      ['ssl:pronto.es', 'warning', 'vence en 10 días (2026-12-29)'],
+      ['ssl:vencido.es', 'critical', 'venció el 2026-12-01'],
+      ['ssl:auto.es', 'critical', 'DEPTH_ZERO_SELF_SIGNED_CERT'],
+    ]);
+  });
+
+  it('daysUntil cuenta días naturales', () => {
+    expect(daysUntil('2026-12-19', NOW)).toBe(0);
+    expect(daysUntil('2026-12-20', NOW)).toBe(1);
+    expect(daysUntil('2026-12-18', NOW)).toBe(-1);
+    expect(daysUntil('', NOW)).toBeNull();
+  });
+});
+
+describe('AlertTracker', () => {
+  const cond = (key, title = key) => ({ key, severity: 'critical', title, detail: '' });
+  const serverScope = ['plesk', 'service', 'disk', 'ram'];
+
+  it('avisa al confirmarse, no repite, recuerda y avisa al resolverse', () => {
+    let now = NOW;
+    const t = new AlertTracker({ now: () => now, remindMs: 24 * 3600_000 });
+    // Un servicio necesita dos comprobaciones seguidas
+    expect(t.update({ scope: serverScope, conditions: [cond('service:web')] })).toEqual([]);
+    const triggered = t.update({ scope: serverScope, conditions: [cond('service:web')] });
+    expect(triggered.map((e) => e.type)).toEqual(['trigger']);
+    t.markSent(triggered);
+    now += 3600_000;
+    expect(t.update({ scope: serverScope, conditions: [cond('service:web')] })).toEqual([]);
+    now += 24 * 3600_000;
+    const remind = t.update({ scope: serverScope, conditions: [cond('service:web')] });
+    expect(remind.map((e) => e.type)).toEqual(['remind']);
+    t.markSent(remind);
+    expect(t.update({ scope: serverScope, conditions: [] }).map((e) => [e.type, e.key])).toEqual([['resolve', 'service:web']]);
+    expect(t.list()).toEqual([]);
+  });
+
+  it('un detenido de un momento desaparece sin avisar', () => {
+    const t = new AlertTracker({ now: () => NOW });
+    t.update({ scope: serverScope, conditions: [cond('service:web')] });
+    expect(t.update({ scope: serverScope, conditions: [] })).toEqual([]);
+  });
+
+  it('Plesk caído no resuelve las condiciones de servicios ni las de SSL', () => {
+    const t = new AlertTracker({ now: () => NOW });
+    t.markSent(t.update({ scope: ['ssl'], conditions: [cond('ssl:a.es')] }));
+    t.markSent(t.update({ scope: serverScope, conditions: [cond('disk')] }));
+    expect(t.update({ scope: ['plesk'], conditions: [cond('plesk')] })).toEqual([]);
+    expect(t.list().map((e) => e.key)).toEqual(['ssl:a.es', 'disk', 'plesk']);
+  });
+
+  it('un aviso que no se envió queda pendiente y se reintenta', () => {
+    const t = new AlertTracker({ now: () => NOW });
+    expect(t.update({ scope: ['ssl'], conditions: [cond('ssl:a.es')] }).map((e) => e.type)).toEqual(['trigger']);
+    expect(t.update({ scope: ['ssl'], conditions: [cond('ssl:a.es')] }).map((e) => e.type)).toEqual(['trigger']);
+  });
+
+  it('el estado sobrevive a un reinicio: no se vuelve a avisar', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'alerts-'));
+    const file = path.join(dir, 'state.json');
+    const a = new AlertTracker({ file, now: () => NOW });
+    a.markSent(a.update({ scope: ['ssl'], conditions: [cond('ssl:a.es')] }));
+    await a.writing;
+    const b = new AlertTracker({ file, now: () => NOW + 60_000 });
+    await b.load();
+    expect(b.update({ scope: ['ssl'], conditions: [cond('ssl:a.es')] })).toEqual([]);
+    expect(b.update({ scope: ['ssl'], conditions: [] }).map((e) => e.type)).toEqual(['resolve']);
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+});
+
+describe('formatAlertMessage', () => {
+  it('agrupa nuevo, sigue igual y resuelto en un solo mensaje', () => {
+    const { subject, text } = formatAlertMessage(
+      [
+        { type: 'resolve', key: 'disk', severity: 'warning', title: 'Disco al 91 %', detail: 'umbral 90 %', since: NOW },
+        { type: 'trigger', key: 'service:web', severity: 'critical', title: 'Servicio detenido: Web', detail: 'detenido', since: NOW },
+      ],
+      { hostname: 'srv.example.com', panelUrl: 'https://panel.example.com', now: NOW },
+    );
+    expect(subject).toBe('[EDF Dashboard] srv.example.com: 1 aviso nuevo, 1 resuelto');
+    expect(text).toContain('Nuevo:\n🔴 Servicio detenido: Web — detenido');
+    expect(text).toContain('Resuelto:\n✅ Disco al 91 % — umbral 90 %');
+    expect(text.indexOf('Nuevo:')).toBeLessThan(text.indexOf('Resuelto:'));
+    expect(text).toContain('https://panel.example.com');
+  });
+});
+
+describe('canales', () => {
+  it('solo se activan los configurados', () => {
+    expect(getChannels({})).toEqual([]);
+    expect(getChannels({ TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: '1', ALERT_EMAIL_TO: 'a@b.es' }).map((c) => c.name)).toEqual(['telegram', 'email']);
+    expect(getChannels({ TELEGRAM_BOT_TOKEN: 't' })).toEqual([]);
+  });
+
+  it('Telegram envía texto plano y nunca muestra el token en los errores', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ ok: true }) });
+    const ch = telegramChannel({ TELEGRAM_BOT_TOKEN: '123:SECRETO', TELEGRAM_CHAT_ID: '42' }, fetchImpl);
+    await ch.send({ subject: 's', text: 'hola' });
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toBe('https://api.telegram.org/bot123:SECRETO/sendMessage');
+    expect(JSON.parse(init.body)).toEqual({ chat_id: '42', text: 'hola', disable_web_page_preview: true });
+
+    const failing = telegramChannel(
+      { TELEGRAM_BOT_TOKEN: '123:SECRETO', TELEGRAM_CHAT_ID: '42' },
+      vi.fn().mockRejectedValue(new Error('fetch failed https://api.telegram.org/bot123:SECRETO/sendMessage')),
+    );
+    await expect(failing.send({ text: 'x' })).rejects.toThrow('bot***/sendMessage');
+    const rejected = telegramChannel(
+      { TELEGRAM_BOT_TOKEN: '123:SECRETO', TELEGRAM_CHAT_ID: '42' },
+      vi.fn().mockResolvedValue({ ok: false, status: 400, json: async () => ({ ok: false, description: 'Bad Request: chat not found' }) }),
+    );
+    await expect(rejected.send({ text: 'x' })).rejects.toThrow('Telegram respondió 400: Bad Request: chat not found');
+  });
+
+  it('el correo sale por el Postfix local sin validar su certificado; con otro servidor, con TLS estricto', async () => {
+    const sendMail = vi.fn().mockResolvedValue({});
+    const createTransport = vi.fn(() => ({ sendMail }));
+    await emailChannel({ ALERT_EMAIL_TO: 'yo@example.com' }, createTransport).send({ subject: 'Asunto', text: 'Cuerpo' });
+    expect(createTransport.mock.calls[0][0]).toMatchObject({ host: 'localhost', port: 25, secure: false, tls: { rejectUnauthorized: false } });
+    expect(createTransport.mock.calls[0][0].auth).toBeUndefined();
+    expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: 'yo@example.com', subject: 'Asunto', text: 'Cuerpo' }));
+
+    await emailChannel(
+      { ALERT_EMAIL_TO: 'yo@example.com', SMTP_HOST: 'smtp.example.com', SMTP_USER: 'u', SMTP_PASSWORD: 'p4ss', ALERT_EMAIL_FROM: 'Panel <p@example.com>' },
+      createTransport,
+    ).send({ subject: 's', text: 't' });
+    const opts = createTransport.mock.calls[1][0];
+    expect(opts).toMatchObject({ host: 'smtp.example.com', port: 587, auth: { user: 'u', pass: 'p4ss' } });
+    expect(opts.tls).toBeUndefined();
+
+    const failing = emailChannel({ ALERT_EMAIL_TO: 'a@b.es', SMTP_PASSWORD: 'p4ss' }, () => ({
+      sendMail: vi.fn().mockRejectedValue(new Error('Invalid login p4ss')),
+    }));
+    await expect(failing.send({ subject: 's', text: 't' })).rejects.toThrow('Invalid login ***');
+  });
+
+  it('sendToAll: un canal que falla no impide los demás', async () => {
+    const results = await sendToAll(
+      [
+        { name: 'telegram', send: vi.fn().mockRejectedValue(new Error('caído')) },
+        { name: 'email', send: vi.fn().mockResolvedValue() },
+      ],
+      { subject: 's', text: 't' },
+    );
+    expect(results).toEqual([{ channel: 'telegram', ok: false, error: 'caído' }, { channel: 'email', ok: true }]);
+  });
+});
+
+describe('AlertMonitor', () => {
+  const channel = (impl = vi.fn().mockResolvedValue()) => ({ name: 'telegram', target: 'chat 1', send: impl });
+
+  it('envía un mensaje cuando cambia algo y reintenta si no llegó', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const send = vi.fn().mockRejectedValueOnce(new Error('sin red')).mockResolvedValue();
+    const m = new AlertMonitor({ channels: [channel(send)], fetchDomains: vi.fn(), settings, now: () => NOW });
+    await m.handleServerResult({ ok: true, stats: stats({ diskUsage: 95 }) });
+    await m.handleServerResult({ ok: true, stats: stats({ diskUsage: 95 }) });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][0].text).toContain('Disco al 95 %');
+    await m.handleServerResult({ ok: true, stats: stats({ diskUsage: 95 }) });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(m.status().active).toEqual([expect.objectContaining({ key: 'disk', notified: true })]);
+    expect(m.hostname).toBe('srv.example.com');
+  });
+
+  it('comprueba los certificados y no toca nada si no puede obtener los dominios', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const send = vi.fn().mockResolvedValue();
+    const fetchDomains = vi.fn()
+      .mockResolvedValueOnce([{ name: 'a.es', sslStatus: 'expired', sslExpiry: '2026-12-01' }])
+      .mockRejectedValueOnce(new Error('Plesk 401'));
+    const m = new AlertMonitor({ channels: [channel(send)], fetchDomains, settings, now: () => NOW });
+    await m.checkSsl();
+    await m.checkSsl();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(m.status().active.map((a) => a.key)).toEqual(['ssl:a.es']);
+  });
+
+  it('el mensaje de prueba tiene un tiempo mínimo entre envíos', async () => {
+    let now = NOW;
+    const send = vi.fn().mockResolvedValue();
+    const m = new AlertMonitor({ channels: [channel(send)], fetchDomains: vi.fn(), settings, now: () => now });
+    expect(await m.sendTest()).toEqual({ results: [{ channel: 'telegram', ok: true }] });
+    expect((await m.sendTest()).retryInMs).toBe(TEST_COOLDOWN_MS);
+    now += TEST_COOLDOWN_MS;
+    expect((await m.sendTest()).results).toHaveLength(1);
+    expect(send.mock.calls[0][0].subject).toContain('mensaje de prueba');
+  });
+});
