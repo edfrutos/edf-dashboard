@@ -140,3 +140,40 @@ export interface ServerStats {
   os: string;
   pleskVersion: string;
 }
+
+/** Avisos fuera del panel (GET /api/alerts) */
+export type AlertChannelName = 'telegram' | 'email';
+
+export interface AlertChannel {
+  name: AlertChannelName;
+  /** Destino visible: «chat 123456» o la dirección de correo (nunca el token ni la contraseña) */
+  target: string;
+}
+
+export interface ActiveAlert {
+  key: string;
+  severity: 'critical' | 'warning';
+  title: string;
+  detail: string;
+  /** Desde cuándo está activa (epoch ms) */
+  since: number;
+  /** false mientras no se haya confirmado o no haya llegado a ningún canal */
+  notified: boolean;
+}
+
+export interface AlertSendResult {
+  channel: AlertChannelName;
+  ok: boolean;
+  error?: string;
+}
+
+export interface AlertsStatus {
+  enabled: boolean;
+  channels: AlertChannel[];
+  settings: { diskPercent: number; ramPercent: number; sslDays: number; remindHours: number };
+  /** false si falta la XML API: solo se vigilan los certificados */
+  serverChecks: boolean;
+  lastSslCheckAt: number | null;
+  lastSent: { at: number; results: AlertSendResult[] } | null;
+  active: ActiveAlert[];
+}

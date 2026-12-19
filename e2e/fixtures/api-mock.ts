@@ -71,6 +71,16 @@ export function mockLogTail(id: string) {
 export const mockUser = { login: 'admin', name: 'admin', email: null, type: 'admin', company: null };
 export const mockConfig = { pleskPanelBase: null, sshHost: null };
 export const mockClients: unknown[] = [];
+/** Avisos por correo y Telegram sin configurar (lo normal en desarrollo) */
+export const mockAlertsDisabled = {
+  enabled: false,
+  channels: [],
+  settings: { diskPercent: 90, ramPercent: 95, sslDays: 14, remindHours: 24 },
+  serverChecks: false,
+  lastSslCheckAt: null,
+  lastSent: null,
+  active: [],
+};
 
 /** Intercepta /api/* y devuelve respuestas mock. Llamar en beforeEach. */
 export async function setupApiMock(page: Page) {
@@ -101,6 +111,9 @@ export async function setupApiMock(page: Page) {
   );
   await page.route('**/api/clients**', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockClients) })
+  );
+  await page.route('**/api/alerts**', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockAlertsDisabled) })
   );
   await page.route('**/api/health**', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'ok', timestamp: new Date().toISOString() }) })

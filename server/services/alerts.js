@@ -1,0 +1,303 @@
+/**
+ * Avisos fuera del panel (correo, Telegram): qué está mal ahora y cuándo hay que contarlo.
+ *
+ * - Los evaluadores convierten las estadísticas del servidor o la lista de dominios en
+ *   «condiciones» activas (servicio detenido, disco alto, SSL a punto de vencer, Plesk caído).
+ * - AlertTracker recuerda qué condiciones están activas y cuáles se han avisado, para no repetir:
+ *   avisa cuando una condición aparece (confirmada en N comprobaciones seguidas), recuerda cada
+ *   ALERT_REMIND_HOURS mientras siga y avisa cuando se resuelve. El estado se guarda en disco:
+ *   un reinicio (cada despliegue reinicia el servicio) no vuelve a enviar lo ya avisado.
+ */
+import fs from 'fs/promises';
+import path from 'path';
+
+export const DEFAULT_ALERTS_STATE_FILE = path.resolve(import.meta.dirname, '../../data/alerts-state.json');
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+/** Comprobaciones seguidas (cada 5 min) que debe durar una condición antes de avisar */
+export const CONFIRMATIONS = {
+  // Un fallo suelto de la API (reinicio de Plesk, actualización) no es una caída
+  plesk: 3,
+  // Plesk reinicia servicios al aplicar cambios o actualizaciones: un detenido de un momento no avisa
+  service: 2,
+  disk: 1,
+  ram: 1,
+  ssl: 1,
+};
+
+/** Puntos por debajo del umbral a los que tiene que bajar el uso para darse por resuelto (evita avisos en bucle) */
+export const HYSTERESIS = 5;
+
+const numberEnv = (value, fallback, { min, max }) => {
+  if (value === undefined || String(value).trim() === '') return fallback;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= min && n <= max ? n : fallback;
+};
+
+/** Umbrales y recordatorios desde el entorno (valores fuera de rango usan el valor por defecto) */
+export function getAlertSettings(env = process.env) {
+  return {
+    diskPercent: numberEnv(env.ALERT_DISK_PERCENT, 90, { min: 1, max: 100 }),
+    ramPercent: numberEnv(env.ALERT_RAM_PERCENT, 95, { min: 1, max: 100 }),
+    sslDays: numberEnv(env.ALERT_SSL_DAYS, 14, { min: 0, max: 365 }),
+    // 0 = no recordar nunca (solo el aviso inicial y el de resuelto)
+    remindHours: numberEnv(env.ALERT_REMIND_HOURS, 24, { min: 0, max: 24 * 30 }),
+    panelUrl: (env.ALERT_PANEL_URL || '').trim().replace(/\/$/, '') || null,
+  };
+}
+
+const kindOf = (key) => key.split(':')[0];
+
+const percent = (used, total) =>
+  typeof used === 'number' && typeof total === 'number' && Number.isFinite(used) && total > 0
+    ? Math.round((used / total) * 1000) / 10
+    : null;
+
+const formatPct = (n) => `${String(n).replace('.', ',')} %`;
+
+/**
+ * Condiciones del servidor a partir del resultado de una consulta del muestreador.
+ * @param {{ ok: boolean, stats?: object, error?: Error }} result
+ * @param {object} settings getAlertSettings()
+ * @param {(key: string) => boolean} isActive si la condición ya estaba activa (para la histéresis)
+ * @returns {{ scope: string[], conditions: Array<{key, severity, title, detail}> }}
+ *   scope: tipos de condición evaluados; las activas de esos tipos que no aparezcan se dan por resueltas.
+ */
+export function evaluateServer(result, settings, isActive = () => false) {
+  // Sin datos no se sabe nada de servicios ni de uso: solo se evalúa la caída, el resto queda como estaba
+  if (!result?.ok || !result.stats?.metricsAvailable) {
+    const reason = result?.ok
+      ? 'la XML API no devuelve estadísticas (revisa PLESK_USER y PLESK_PASSWORD)'
+      : result?.error?.message || 'error desconocido';
+    return {
+      scope: ['plesk'],
+      conditions: [{ key: 'plesk', severity: 'critical', title: 'Plesk no responde', detail: reason }],
+    };
+  }
+
+  const { stats } = result;
+  const conditions = [];
+  for (const s of Array.isArray(stats.services) ? stats.services : []) {
+    if (!s?.id || s.state === 'running' || s.expectedStopped) continue;
+    conditions.push({
+      key: `service:${s.id}`,
+      severity: 'critical',
+      title: `Servicio detenido: ${s.title || s.id}`,
+      detail: s.state === 'stopped' ? 'detenido' : `en estado «${s.state}»`,
+    });
+  }
+
+  const usage = [
+    { key: 'disk', label: 'Disco', value: percent(stats.diskUsage, stats.diskTotal), threshold: settings.diskPercent },
+    { key: 'ram', label: 'RAM', value: percent(stats.ramUsage, stats.ramTotal), threshold: settings.ramPercent },
+  ];
+  for (const { key, label, value, threshold } of usage) {
+    if (value === null) continue;
+    const limit = isActive(key) ? threshold - HYSTERESIS : threshold;
+    if (value < limit) continue;
+    conditions.push({
+      key,
+      severity: value >= 98 ? 'critical' : 'warning',
+      title: `${label} al ${formatPct(value)}`,
+      detail: `umbral ${formatPct(threshold)}`,
+    });
+  }
+
+  return { scope: ['plesk', 'service', 'disk', 'ram'], conditions };
+}
+
+/** Días hasta una fecha YYYY-MM-DD (negativo si ya pasó); null si no es válida */
+export function daysUntil(dateStr, now = Date.now()) {
+  if (typeof dateStr !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(dateStr)) return null;
+  const t = Date.parse(`${dateStr.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(t)) return null;
+  const today = Date.parse(`${new Date(now).toISOString().slice(0, 10)}T00:00:00Z`);
+  return Math.round((t - today) / DAY_MS);
+}
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * Condiciones de certificados: vencidos, no confiables o que vencen en ≤ sslDays días.
+ * Se ignoran los dominios inactivos a propósito (PLESK_DOMAINS_EXPECTED_INACTIVE) y las
+ * comprobaciones que no pudieron completarse ('unknown': un fallo de red no es un certificado roto).
+ */
+export function evaluateSsl(domains, settings, now = Date.now()) {
+  const conditions = [];
+  const seen = new Set();
+  for (const d of Array.isArray(domains) ? domains : []) {
+    const name = typeof d?.name === 'string' ? d.name.trim().toLowerCase() : '';
+    if (!name || seen.has(name) || d.expectedInactive) continue;
+    seen.add(name);
+    const days = daysUntil(d.sslExpiry, now);
+    if (d.sslStatus === 'expired' || (days !== null && days < 0 && d.sslStatus !== 'none')) {
+      conditions.push({ key: `ssl:${name}`, severity: 'critical', title: `SSL vencido: ${name}`, detail: d.sslExpiry ? `venció el ${d.sslExpiry}` : 'certificado vencido' });
+    } else if (d.sslStatus === 'untrusted') {
+      conditions.push({ key: `ssl:${name}`, severity: 'critical', title: `SSL no confiable: ${name}`, detail: d.sslError || 'el certificado no valida' });
+    } else if ((d.sslStatus === 'expiring' || d.sslStatus === 'valid') && days !== null && days <= settings.sslDays) {
+      conditions.push({
+        key: `ssl:${name}`,
+        severity: 'warning',
+        title: `SSL a punto de vencer: ${name}`,
+        detail: days === 0 ? 'vence hoy' : `vence en ${plural(days, 'día', 'días')} (${d.sslExpiry})`,
+      });
+    }
+  }
+  return { scope: ['ssl'], conditions };
+}
+
+/**
+ * Estado de las condiciones y decisión de qué avisar.
+ * update() devuelve los eventos (trigger, remind, resolve); markSent() los da por enviados.
+ * Un aviso inicial que no llega a ningún canal queda pendiente y se reintenta en la siguiente comprobación.
+ */
+export class AlertTracker {
+  constructor({ file = null, now = () => Date.now(), remindMs = DAY_MS } = {}) {
+    this.file = file;
+    this.now = now;
+    this.remindMs = remindMs;
+    this.active = new Map();
+    this.writing = Promise.resolve();
+  }
+
+  has(key) {
+    return this.active.has(key);
+  }
+
+  /**
+   * @param {{ scope: string[], conditions: Array<{key, severity, title, detail}> }} evaluation
+   * @returns {Array<{type: 'trigger'|'remind'|'resolve', key, severity, title, detail, since}>}
+   */
+  update({ scope, conditions }) {
+    const now = this.now();
+    const events = [];
+    const present = new Set();
+
+    for (const c of conditions) {
+      present.add(c.key);
+      const prev = this.active.get(c.key);
+      const entry = prev
+        ? { ...prev, severity: c.severity, title: c.title, detail: c.detail, seen: prev.seen + 1 }
+        : { key: c.key, severity: c.severity, title: c.title, detail: c.detail, since: now, seen: 1, notifiedAt: null, lastSentAt: null };
+      this.active.set(c.key, entry);
+
+      const needed = CONFIRMATIONS[kindOf(c.key)] ?? 1;
+      if (!entry.notifiedAt) {
+        if (entry.seen >= needed) events.push({ type: 'trigger', ...pick(entry) });
+      } else if (this.remindMs > 0 && now - entry.lastSentAt >= this.remindMs) {
+        events.push({ type: 'remind', ...pick(entry) });
+      }
+    }
+
+    for (const [key, entry] of this.active) {
+      if (present.has(key) || !scope.includes(kindOf(key))) continue;
+      this.active.delete(key);
+      // Lo que nunca se llegó a avisar (no confirmado) desaparece sin ruido
+      if (entry.notifiedAt) events.push({ type: 'resolve', ...pick(entry) });
+    }
+
+    this.save();
+    return events;
+  }
+
+  /** Marca como enviados los avisos iniciales y recordatorios (tras llegar al menos a un canal) */
+  markSent(events) {
+    const now = this.now();
+    for (const e of events) {
+      const entry = this.active.get(e.key);
+      if (!entry || (e.type !== 'trigger' && e.type !== 'remind')) continue;
+      if (e.type === 'trigger') entry.notifiedAt = now;
+      entry.lastSentAt = now;
+    }
+    this.save();
+  }
+
+  list() {
+    return [...this.active.values()].map((e) => ({ ...pick(e), notified: !!e.notifiedAt }));
+  }
+
+  async load() {
+    if (!this.file) return;
+    try {
+      const data = JSON.parse(await fs.readFile(this.file, 'utf8'));
+      for (const e of Array.isArray(data?.active) ? data.active : []) {
+        if (typeof e?.key !== 'string' || !Number.isFinite(e.since)) continue;
+        this.active.set(e.key, {
+          key: e.key,
+          severity: e.severity === 'critical' ? 'critical' : 'warning',
+          title: String(e.title ?? e.key),
+          detail: String(e.detail ?? ''),
+          since: e.since,
+          seen: Number.isFinite(e.seen) ? e.seen : 1,
+          notifiedAt: Number.isFinite(e.notifiedAt) ? e.notifiedAt : null,
+          lastSentAt: Number.isFinite(e.lastSentAt) ? e.lastSentAt : null,
+        });
+      }
+    } catch (err) {
+      if (err.code !== 'ENOENT') console.error('[alerts] No se pudo leer el estado de los avisos:', err.message);
+    }
+  }
+
+  /** Escritura atómica y en serie, como el histórico de métricas */
+  save() {
+    if (!this.file) return this.writing;
+    const content = JSON.stringify({ version: 1, active: [...this.active.values()] });
+    this.writing = this.writing.then(async () => {
+      try {
+        await fs.mkdir(path.dirname(this.file), { recursive: true });
+        const tmp = `${this.file}.tmp`;
+        await fs.writeFile(tmp, content);
+        await fs.rename(tmp, this.file);
+      } catch (err) {
+        console.error('[alerts] No se pudo guardar el estado de los avisos:', err.message);
+      }
+    });
+    return this.writing;
+  }
+}
+
+const pick = ({ key, severity, title, detail, since }) => ({ key, severity, title, detail, since });
+
+const ICON = { trigger: { critical: '🔴', warning: '🟠' }, remind: { critical: '🔁', warning: '🔁' }, resolve: { critical: '✅', warning: '✅' } };
+
+/** Hora local del servidor, legible en español */
+function formatDate(t) {
+  return new Date(t).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' });
+}
+
+/**
+ * Un solo mensaje por comprobación con todos los cambios: primero lo nuevo, luego lo que sigue
+ * y al final lo resuelto.
+ * @returns {{ subject: string, text: string }}
+ */
+export function formatAlertMessage(events, { hostname = 'servidor', panelUrl = null, now = Date.now() } = {}) {
+  const groups = {
+    trigger: events.filter((e) => e.type === 'trigger'),
+    remind: events.filter((e) => e.type === 'remind'),
+    resolve: events.filter((e) => e.type === 'resolve'),
+  };
+  const line = (e) => `${ICON[e.type][e.severity] ?? '•'} ${e.title}${e.detail ? ` — ${e.detail}` : ''}`;
+  const sections = [];
+  if (groups.trigger.length) sections.push(['Nuevo', groups.trigger.map(line)]);
+  if (groups.remind.length) {
+    sections.push(['Sigue igual', groups.remind.map((e) => `${line(e)} (desde ${formatDate(e.since)})`)]);
+  }
+  if (groups.resolve.length) sections.push(['Resuelto', groups.resolve.map(line)]);
+
+  const parts = [];
+  if (groups.trigger.length) parts.push(plural(groups.trigger.length, 'aviso nuevo', 'avisos nuevos'));
+  if (groups.remind.length) parts.push(plural(groups.remind.length, 'pendiente', 'pendientes'));
+  if (groups.resolve.length) parts.push(plural(groups.resolve.length, 'resuelto', 'resueltos'));
+  const subject = `[EDF Dashboard] ${hostname}: ${parts.join(', ')}`;
+
+  const text = [
+    `EDF Dashboard · ${hostname}`,
+    '',
+    ...sections.flatMap(([title, lines]) => [`${title}:`, ...lines, '']),
+    `Comprobado el ${formatDate(now)}${panelUrl ? `\n${panelUrl}` : ''}`,
+  ].join('\n');
+
+  return { subject, text };
+}

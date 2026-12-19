@@ -2,11 +2,11 @@ import { reportApiNetworkError, reportApiResponse } from '@/lib/connection';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
-async function fetchApi<T>(path: string): Promise<T> {
+async function fetchApi<T>(path: string, init: RequestInit = {}): Promise<T> {
   let res: Response;
   try {
     // credentials: 'include' para enviar la autenticación Basic si VITE_API_URL es de otro origen
-    res = await fetch(`${API_BASE}${path}`, { credentials: 'include' });
+    res = await fetch(`${API_BASE}${path}`, { credentials: 'include', ...init });
   } catch (err) {
     reportApiNetworkError();
     throw err;
@@ -55,4 +55,11 @@ export const api = {
   getConfig: () => fetchApi<AppConfig>(`/config`),
   getUser: () => fetchApi<AdminUser>(`/user`),
   getClients: () => fetchApi<PleskClient[]>(`/clients`),
+  getAlerts: () => fetchApi<import('@/types/domain').AlertsStatus>(`/alerts`),
+  // La cabecera propia impide que otra web dispare la prueba aprovechando la autenticación Basic (CSRF)
+  sendTestAlert: () =>
+    fetchApi<{ results: import('@/types/domain').AlertSendResult[] }>(`/alerts/test`, {
+      method: 'POST',
+      headers: { 'X-EDF-Request': '1' },
+    }),
 };

@@ -2,6 +2,7 @@ import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useConfig, useClients } from '@/api/queries';
+import { AlertsCard } from '@/components/dashboard/AlertsCard';
 import {
   Users,
   UserPlus,
@@ -241,6 +242,8 @@ export default function Configuracion() {
           La creación, edición y eliminación de usuarios se realiza desde el panel de Plesk.
           Usa los enlaces anteriores para acceder a la gestión completa.
         </p>
+
+        <AlertsCard />
 
         <div>
           <h2 className="text-lg font-semibold text-foreground mb-4">Configuración del servidor</h2>

@@ -64,7 +64,7 @@ async function fetchStats() {
 /** Solo en memoria hasta que el punto de entrada llama a startMetricsSampler() */
 export const metricsSampler = new MetricsSampler({ fetchStats });
 
-const xmlApiConfigured = () => !!(process.env.PLESK_URL && process.env.PLESK_USER && process.env.PLESK_PASSWORD);
+export const xmlApiConfigured = () => !!(process.env.PLESK_URL && process.env.PLESK_USER && process.env.PLESK_PASSWORD);
 
 /** Lanza el muestreo periódico si la XML API está configurada (sin ella no hay métricas que guardar) */
 export async function startMetricsSampler(file = DEFAULT_HISTORY_FILE) {

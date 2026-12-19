@@ -171,39 +171,45 @@ function mapPleskDomainToDashboard(pleskDomain, details = null, sslOverride = nu
   };
 }
 
+/**
+ * Todos los dominios con su SSL real (conexión TLS a cada uno), disco y tráfico.
+ * La usan /api/domains y la comprobación periódica de certificados de los avisos.
+ */
+export async function fetchDashboardDomains() {
+  const [pleskDomains, serverIps] = await Promise.all([
+    getDomains(),
+    getServerIps(),
+  ]);
+  const domainList = Array.isArray(pleskDomains) ? pleskDomains : [];
+  const defaultIp = serverIps[0] ?? '-';
+
+  // La API Plesk no devuelve info de certificados; obtenemos SSL real conectando por HTTPS
+  const hostnames = domainList.map((d) => d.name || d.ascii_name).filter(Boolean);
+  const [certsMap, webspaceStatsMap] = await Promise.all([
+    getCertificatesForDomains(hostnames, 6),
+    getWebspaceStatsBatch(domainList),
+  ]);
+
+  const detailsResults = await Promise.allSettled(
+    domainList.map((d) => getDomainById(d.id))
+  );
+
+  return domainList.map((d, i) => {
+    const result = detailsResults[i];
+    const details = result?.status === 'fulfilled' ? result.value : null;
+    const detailObj = Array.isArray(details) ? details[0] : details;
+    const hostname = d.name || d.ascii_name;
+    const sslOverride = hostname ? certsMap.get(hostname) : null;
+    const webspaceOverride = webspaceStatsMap.get(String(d.id)) ?? null;
+    const mapped = mapPleskDomainToDashboard(d, detailObj, sslOverride, webspaceOverride);
+    if (mapped.ip === '-' && defaultIp !== '-') mapped.ip = defaultIp;
+    return mapped;
+  });
+}
+
 domainsRouter.get('/', async (req, res) => {
   try {
-    const [pleskDomains, serverIps] = await Promise.all([
-      getDomains(),
-      getServerIps(),
-    ]);
-    const domainList = Array.isArray(pleskDomains) ? pleskDomains : [];
-    const defaultIp = serverIps[0] ?? '-';
-
-    // La API Plesk no devuelve info de certificados; obtenemos SSL real conectando por HTTPS
-    const hostnames = domainList.map((d) => d.name || d.ascii_name).filter(Boolean);
-    const [certsMap, webspaceStatsMap] = await Promise.all([
-      getCertificatesForDomains(hostnames, 6),
-      getWebspaceStatsBatch(domainList),
-    ]);
-
-    const detailsResults = await Promise.allSettled(
-      domainList.map((d) => getDomainById(d.id))
-    );
-
-    const domains = domainList.map((d, i) => {
-      const result = detailsResults[i];
-      const details = result?.status === 'fulfilled' ? result.value : null;
-      const detailObj = Array.isArray(details) ? details[0] : details;
-      const hostname = d.name || d.ascii_name;
-      const sslOverride = hostname ? certsMap.get(hostname) : null;
-      const webspaceOverride = webspaceStatsMap.get(String(d.id)) ?? null;
-      const mapped = mapPleskDomainToDashboard(d, detailObj, sslOverride, webspaceOverride);
-      if (mapped.ip === '-' && defaultIp !== '-') mapped.ip = defaultIp;
-      return mapped;
-    });
-
-    res.json(domains);
+    res.json(await fetchDashboardDomains());
   } catch (error) {
     console.error('[domains] Error:', error.message);
     res.status(500).json({
