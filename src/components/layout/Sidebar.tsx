@@ -37,7 +37,8 @@ const secondaryNav = [
   { name: 'Ayuda', href: '/ayuda', icon: HelpCircle },
 ];
 
-export function Sidebar() {
+/** Contenido del menú: lo comparten la barra fija (pantallas anchas) y el panel deslizante (móvil y tableta) */
+export function SidebarContent() {
   const location = useLocation();
   const { data: serverStats } = useServerStats();
   const { data: config } = useConfig();
@@ -59,127 +60,133 @@ export function Sidebar() {
   };
 
   return (
-    <aside className="fixed left-0 top-0 z-40 h-screen w-64 bg-sidebar border-r border-sidebar-border">
-      <div className="flex h-full flex-col">
-        {/* Logo + SSH */}
-        <div className="flex h-16 items-center gap-3 px-6 border-b border-sidebar-border">
-          <Dialog>
-            <DialogTrigger asChild>
-              <button
-                type="button"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary hover:bg-primary/90 transition-colors cursor-pointer"
-                title="Conectar por SSH"
-              >
-                <Terminal className="h-5 w-5 text-primary-foreground" />
-              </button>
-            </DialogTrigger>
-            <DialogContent className="sm:max-w-md bg-card border-border">
-              <DialogHeader>
-                <DialogTitle>Terminal SSH</DialogTitle>
-                <DialogDescription>
-                  Conéctate al servidor por SSH. Las credenciales son las mismas que para el login de Plesk.
-                </DialogDescription>
-              </DialogHeader>
-              {pleskSshTerminalUrl && (
-                <Button asChild className="w-full gap-2">
-                  <a href={pleskSshTerminalUrl} target="_blank" rel="noopener noreferrer">
-                    <Terminal className="h-4 w-4" />
-                    Abrir terminal web de Plesk
-                    <ExternalLink className="h-4 w-4" />
-                  </a>
-                </Button>
-              )}
-              <div className="flex items-center gap-2 rounded-lg bg-secondary/50 p-3 font-mono text-sm">
-                <code className="flex-1 break-all">{sshCommand}</code>
-                <Button variant="outline" size="icon" onClick={handleCopySsh} className="shrink-0">
-                  {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
-                </Button>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {pleskSshTerminalUrl ? 'O copia el comando para usar tu terminal local.' : 'Copia el comando y ejecútalo en tu terminal local.'}
-              </p>
-            </DialogContent>
-          </Dialog>
-          <div className="min-w-0 flex-1">
-            <h1 className="font-semibold text-sidebar-foreground truncate">PleskAdmin</h1>
-            <p className="text-xs text-muted-foreground">Panel de Control</p>
-          </div>
-        </div>
-
-        {/* Add Domain Button */}
-        <div className="px-4 py-4">
-          {pleskPanelBase ? (
-            <Button asChild className="w-full gap-2 bg-primary hover:bg-primary/90">
-              <a href={`${pleskPanelBase}/admin/domain/list`} target="_blank" rel="noopener noreferrer">
-                <Plus className="h-4 w-4" />
-                Añadir Dominio
-              </a>
-            </Button>
-          ) : (
-            <Button className="w-full gap-2 bg-primary hover:bg-primary/90" disabled title="Configura PLESK_URL">
-              <Plus className="h-4 w-4" />
-              Añadir Dominio
-            </Button>
-          )}
-        </div>
-
-        {/* Main Navigation */}
-        <nav className="flex-1 space-y-1 px-3">
-          {navigation.map((item) => {
-            const isActive = location.pathname === item.href;
-            return (
-              <NavLink
-                key={item.name}
-                to={item.href}
-                className={cn(
-                  'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
-                  isActive
-                    ? 'bg-sidebar-accent text-sidebar-primary'
-                    : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
-                )}
-              >
-                <item.icon className={cn('h-5 w-5', isActive && 'text-sidebar-primary')} />
-                {item.name}
-              </NavLink>
-            );
-          })}
-        </nav>
-
-        {/* Secondary Navigation */}
-        <div className="border-t border-sidebar-border px-3 py-4 space-y-1">
-          {secondaryNav.map((item) => {
-            const isActive = location.pathname === item.href;
-            return (
-              <NavLink
-                key={item.name}
-                to={item.href}
-                className={cn(
-                  'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
-                  isActive
-                    ? 'bg-sidebar-accent text-sidebar-primary'
-                    : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
-                )}
-              >
-                <item.icon className="h-5 w-5" />
-                {item.name}
-              </NavLink>
-            );
-          })}
-        </div>
-
-        {/* Server Status Mini */}
-        <div className="border-t border-sidebar-border p-4">
-          <div className="rounded-lg bg-sidebar-accent p-3">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs text-muted-foreground">Estado del servidor</span>
-              <span className="status-dot status-dot-active animate-pulse-glow" />
+    <div className="flex h-full flex-col">
+      {/* Logo + SSH */}
+      <div className="flex h-16 items-center gap-3 px-6 border-b border-sidebar-border">
+        <Dialog>
+          <DialogTrigger asChild>
+            <button
+              type="button"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary hover:bg-primary/90 transition-colors cursor-pointer"
+              title="Conectar por SSH"
+            >
+              <Terminal className="h-5 w-5 text-primary-foreground" />
+            </button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-md bg-card border-border">
+            <DialogHeader>
+              <DialogTitle>Terminal SSH</DialogTitle>
+              <DialogDescription>
+                Conéctate al servidor por SSH. Las credenciales son las mismas que para el login de Plesk.
+              </DialogDescription>
+            </DialogHeader>
+            {pleskSshTerminalUrl && (
+              <Button asChild className="w-full gap-2">
+                <a href={pleskSshTerminalUrl} target="_blank" rel="noopener noreferrer">
+                  <Terminal className="h-4 w-4" />
+                  Abrir terminal web de Plesk
+                  <ExternalLink className="h-4 w-4" />
+                </a>
+              </Button>
+            )}
+            <div className="flex items-center gap-2 rounded-lg bg-secondary/50 p-3 font-mono text-sm">
+              <code className="flex-1 break-all">{sshCommand}</code>
+              <Button variant="outline" size="icon" onClick={handleCopySsh} className="shrink-0">
+                {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
+              </Button>
             </div>
-            <p className="font-mono text-xs text-sidebar-foreground truncate" title={hostname}>
-              {hostname}
+            <p className="text-xs text-muted-foreground">
+              {pleskSshTerminalUrl ? 'O copia el comando para usar tu terminal local.' : 'Copia el comando y ejecútalo en tu terminal local.'}
             </p>
-          </div>
+          </DialogContent>
+        </Dialog>
+        <div className="min-w-0 flex-1">
+          <h1 className="font-semibold text-sidebar-foreground truncate">PleskAdmin</h1>
+          <p className="text-xs text-muted-foreground">Panel de Control</p>
         </div>
       </div>
+
+      {/* Add Domain Button */}
+      <div className="px-4 py-4">
+        {pleskPanelBase ? (
+          <Button asChild className="w-full gap-2 bg-primary hover:bg-primary/90">
+            <a href={`${pleskPanelBase}/admin/domain/list`} target="_blank" rel="noopener noreferrer">
+              <Plus className="h-4 w-4" />
+              Añadir Dominio
+            </a>
+          </Button>
+        ) : (
+          <Button className="w-full gap-2 bg-primary hover:bg-primary/90" disabled title="Configura PLESK_URL">
+            <Plus className="h-4 w-4" />
+            Añadir Dominio
+          </Button>
+        )}
+      </div>
+
+      {/* Main Navigation */}
+      <nav aria-label="Principal" className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3">
+        {navigation.map((item) => {
+          const isActive = location.pathname === item.href;
+          return (
+            <NavLink
+              key={item.name}
+              to={item.href}
+              className={cn(
+                'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
+                isActive
+                  ? 'bg-sidebar-accent text-sidebar-primary'
+                  : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+              )}
+            >
+              <item.icon className={cn('h-5 w-5', isActive && 'text-sidebar-primary')} />
+              {item.name}
+            </NavLink>
+          );
+        })}
+      </nav>
+
+      {/* Secondary Navigation */}
+      <div className="border-t border-sidebar-border px-3 py-4 space-y-1">
+        {secondaryNav.map((item) => {
+          const isActive = location.pathname === item.href;
+          return (
+            <NavLink
+              key={item.name}
+              to={item.href}
+              className={cn(
+                'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
+                isActive
+                  ? 'bg-sidebar-accent text-sidebar-primary'
+                  : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+              )}
+            >
+              <item.icon className="h-5 w-5" />
+              {item.name}
+            </NavLink>
+          );
+        })}
+      </div>
+
+      {/* Server Status Mini */}
+      <div className="border-t border-sidebar-border p-4">
+        <div className="rounded-lg bg-sidebar-accent p-3">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs text-muted-foreground">Estado del servidor</span>
+            <span className="status-dot status-dot-active animate-pulse-glow" />
+          </div>
+          <p className="font-mono text-xs text-sidebar-foreground truncate" title={hostname}>
+            {hostname}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function Sidebar() {
+  return (
+    <aside className="fixed left-0 top-0 z-40 hidden h-screen w-64 border-r border-sidebar-border bg-sidebar lg:block">
+      <SidebarContent />
     </aside>
   );
 }

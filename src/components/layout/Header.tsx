@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
+import { MobileNav } from './MobileNav';
 import { NotificationsMenu } from './NotificationsMenu';
 
 export function Header() {
@@ -65,9 +66,11 @@ export function Header() {
   };
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-background/95 backdrop-blur-sm px-6">
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border bg-background/95 px-4 backdrop-blur-sm sm:px-6">
+      <MobileNav />
+
       {/* Search */}
-      <form onSubmit={handleSearch} className="relative w-80">
+      <form onSubmit={handleSearch} className="relative min-w-0 max-w-80 flex-1">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
           type="search"
@@ -80,7 +83,7 @@ export function Header() {
       </form>
 
       {/* Actions */}
-      <div className="flex items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
         <Button
           variant="ghost"
           size="icon"
@@ -97,7 +100,7 @@ export function Header() {
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground">
+            <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground" aria-label="Mi cuenta">
               <User className="h-5 w-5" />
             </Button>
           </DropdownMenuTrigger>
