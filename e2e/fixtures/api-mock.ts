@@ -72,6 +72,18 @@ export const mockUser = { login: 'admin', name: 'admin', email: null, type: 'adm
 export const mockConfig = { pleskPanelBase: null, sshHost: null };
 export const mockClients: unknown[] = [];
 /** Avisos por correo y Telegram sin configurar (lo normal en desarrollo) */
+export const mockPrimaryServer = {
+  id: 'principal',
+  name: 'Servidor principal',
+  url: 'https://srv-plesk-01.ejemplo.es:8443',
+  primary: true,
+  user: 'admin',
+  hasXmlApi: true,
+  insecureTls: false,
+  expectedStopped: [],
+  expectedInactive: [],
+};
+
 export const mockAlertsDisabled = {
   enabled: false,
   channels: [],
@@ -91,6 +103,9 @@ export async function setupApiMock(page: Page) {
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockServerStats) })
   );
   // Registrado después de /api/server**: en Playwright gana la última ruta que coincide
+  await page.route('**/api/servers', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ servers: [mockPrimaryServer] }) })
+  );
   await page.route('**/api/server/history**', (route) => {
     const range = new URL(route.request().url()).searchParams.get('range') === '7d' ? '7d' : '24h';
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockServerHistory(range)) });

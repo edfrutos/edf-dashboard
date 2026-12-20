@@ -23,8 +23,9 @@ export class AlertMonitor {
    * @param {object} [opts.settings] getAlertSettings()
    * @param {string|null} [opts.stateFile] JSON con el estado; null = solo en memoria
    * @param {string|null} [opts.historyFile] JSON con los últimos mensajes; null = solo en memoria
+   * @param {AlertHistory} [opts.history] historial compartido con otros monitores (varios servidores)
    */
-  constructor({ channels, fetchDomains, settings = getAlertSettings(), stateFile = null, historyFile = null, now = () => Date.now() }) {
+  constructor({ channels, fetchDomains, settings = getAlertSettings(), stateFile = null, historyFile = null, history = null, now = () => Date.now() }) {
     this.channels = channels;
     this.fetchDomains = fetchDomains;
     this.settings = settings;
@@ -33,7 +34,8 @@ export class AlertMonitor {
     this.hostname = os.hostname();
     this.serverChecks = false;
     this.lastSslCheckAt = null;
-    this.history = new AlertHistory({ file: historyFile });
+    this.history = history ?? new AlertHistory({ file: historyFile });
+    this.ownsHistory = !history;
     this.lastTestAt = 0;
     this.timers = [];
     this.queue = Promise.resolve();
@@ -75,7 +77,7 @@ export class AlertMonitor {
     if (events.length === 0) return;
     const message = formatAlertMessage(events, { hostname: this.hostname, panelUrl: this.settings.panelUrl, now: this.now() });
     const results = await sendToAll(this.channels, message);
-    this.history.add({ at: this.now(), kind: 'alert', lines: message.lines, results });
+    this.history.add({ at: this.now(), kind: 'alert', host: this.hostname, lines: message.lines, results });
     // Si no llegó por ningún canal, los avisos nuevos quedan pendientes y se reintentan en la siguiente comprobación
     if (results.some((r) => r.ok)) this.tracker.markSent(events);
   }
@@ -116,7 +118,7 @@ export class AlertMonitor {
    * certificados cada SSL_CHECK_INTERVAL_MS.
    */
   async start({ sampler = null, serverChecks = false } = {}) {
-    await Promise.all([this.tracker.load(), this.history.load()]);
+    await Promise.all([this.tracker.load(), this.ownsHistory && this.history.load()]);
     if (sampler && serverChecks) {
       this.unsubscribe = sampler.onTick((result) => this.handleServerResult(result));
       this.serverChecks = true;

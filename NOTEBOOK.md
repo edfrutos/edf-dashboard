@@ -144,7 +144,7 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 #### Prioridad baja
 
 - [x] **Avisos por correo y Telegram**: el servidor avisa aunque nadie tenga el panel abierto. Cubre servicios detenidos (confirmados en 10 min), disco o RAM sobre el umbral (con histéresis), SSL vencido, no confiable o que vence en ≤ 14 días (comprobado cada 6 h) y Plesk sin responder 15 min. Un mensaje por cambio, recordatorio cada 24 h y aviso al resolverse; el estado persiste entre reinicios (`data/alerts-state.json`). Tarjeta en Configuración con canales, avisos activos y mensaje de prueba. Guía en `docs/despliegue.md` §7
-- [ ] **Multi-servidor**: Gestionar varios Plesk desde un solo dashboard
+- [x] **Multi-servidor**: varios Plesk desde un solo panel. Se añaden en Configuración (con prueba de conexión) y se cambia de uno a otro con el selector del menú. Guía en `docs/despliegue.md` §8
 - [x] **PWA**: Instalable como app (`vite-plugin-pwa`, manifiesto con credenciales por la autenticación Basic, iconos en `public/`). Sin conexión abre con los últimos datos de la API guardados (≤ 24 h, NetworkFirst) y un aviso con su fecha (`OfflineBanner`, `src/lib/connection.ts`: el service worker marca las respuestas de caché con `X-Served-From-Cache`). Aviso de versión nueva tras cada despliegue (`UpdatePrompt`). Test contra la build de producción: `npm run test:e2e:pwa`
 - [x] **Dashboard personalizable**: botón «Personalizar» en `/` para mostrar, ocultar, ordenar y elegir el ancho de los widgets (resumen, dominios, estado del servidor, histórico, actividad reciente y registros). Se guarda por navegador en `localStorage` (`src/lib/dashboardLayout.ts`, validado y completado con los valores por defecto), igual que la vista tarjetas/tabla. Los widgets ocultos no se montan ni piden datos
 
@@ -302,6 +302,7 @@ edf-dashboard/
 | 2026-12-20 | Bloqueo temporal de la IP tras 10 contraseñas incorrectas (`server/loginThrottle.js`) |
 | 2026-12-20 | Panel utilizable en móvil y tableta: por debajo de 1024 px el menú lateral se abre con un botón (`MobileNav`) en vez de ocupar 256 px fijos |
 | 2026-12-20 | Avisos: historial de los últimos 50 mensajes en Configuración y cada envío en el log; el nombre del servidor ya no sale como enlace en Telegram |
+| 2026-12-20 | Varios servidores Plesk: se añaden en Configuración, con selector en el menú, e histórico y avisos de cada uno (`server/services/servers.js`) |
 | 2026-12-19 | Avisos: el mensaje de cierre distingue lo resuelto (✅) de lo que ya no se vigila (🔕), y un dato que falta ya no cierra el aviso |
 | 2026-12-19 | Avisos por correo y Telegram (servicios, disco/RAM, SSL, Plesk caído) con antirrepetición y mensaje de prueba. Corregido `networkMode: 'always'`, que no había llegado a `App.tsx` con la PWA |
 | 2026-12-18 | Panel principal personalizable: widgets visibles, orden y ancho, guardados en el navegador |

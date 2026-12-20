@@ -24,21 +24,24 @@ export class AlertHistory {
   }
 
   /**
-   * @param {{ at: number, kind: 'alert'|'test', lines: string[], results: Array<{channel, ok, error?}> }} message
+   * @param {{ at: number, kind: 'alert'|'test', host?: string, lines: string[], results: Array<{channel, ok, error?}> }} message
    */
-  add({ at, kind, lines, results }) {
-    const entry = { at, kind, lines: lines.map(oneLine), results, attempts: 1 };
+  add({ at, kind, host = null, lines, results }) {
+    const entry = { at, kind, host, lines: lines.map(oneLine), results, attempts: 1 };
     const summary = entry.lines.join(' | ');
     for (const r of results) {
       const label = CHANNEL_LABEL[r.channel] ?? r.channel;
-      if (r.ok) console.log(`[alerts] Enviado por ${label}: ${summary}`);
+      if (r.ok) console.log(`[alerts] Enviado por ${label}${host ? ` (${oneLine(host)})` : ''}: ${summary}`);
       else console.error(`[alerts] Fallo al enviar por ${label} (${oneLine(r.error)}): ${summary}`);
     }
     // Sin red se reintenta cada 5 min: los reintentos del mismo aviso no deben vaciar el historial
-    const last = this.entries[0];
-    if (last && last.kind === kind && allFailed(last) && last.lines.join('\n') === entry.lines.join('\n')) {
-      entry.attempts = last.attempts + 1;
-      this.entries.shift();
+    // (con varios servidores se intercalan: se busca entre los fallidos desde el último que llegó)
+    for (const [i, prev] of this.entries.entries()) {
+      if (!allFailed(prev)) break;
+      if (prev.kind !== kind || prev.host !== host || prev.lines.join('\n') !== entry.lines.join('\n')) continue;
+      entry.attempts = prev.attempts + 1;
+      this.entries.splice(i, 1);
+      break;
     }
     this.entries = [entry, ...this.entries].slice(0, HISTORY_LIMIT);
     return this.save();
@@ -58,6 +61,7 @@ export class AlertHistory {
         .map((e) => ({
           at: e.at,
           kind: e.kind === 'test' ? 'test' : 'alert',
+          host: typeof e.host === 'string' ? e.host : null,
           lines: e.lines.map(String),
           results: e.results,
           attempts: Number.isInteger(e.attempts) && e.attempts > 0 ? e.attempts : 1,

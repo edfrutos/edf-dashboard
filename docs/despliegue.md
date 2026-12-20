@@ -293,6 +293,27 @@ En `localhost` no se valida el certificado de Postfix: es el del hostname, no el
 
 Si la prueba falla, el panel muestra el motivo (por ejemplo `Connection refused` o `Invalid login`) y lo deja en el registro: `journalctl -u edf-dashboard | grep alerts`.
 
+## 8. Varios servidores
+
+En **Configuración → Servidores → Añadir servidor** puedes añadir otros Plesk. El del `.env` es el principal y no se edita desde la web. Con dos o más aparece un selector en el menú lateral, que cambia todo el panel de uno a otro.
+
+Necesitas, de cada servidor:
+
+1. **Dirección**, siempre por HTTPS: `https://servidor.ejemplo.es:8443`.
+2. **API key**. Se crea en ese servidor, como root. `-ip-address` la limita a la IP pública del panel (recomendado):
+
+   ```bash
+   plesk bin secret_key --create -ip-address IP_DEL_PANEL -description "EDF Dashboard"
+   ```
+
+3. **Usuario y contraseña de administrador** (opcional): dan las métricas, los servicios y la actividad. Sin ellos solo se ven los dominios.
+
+Antes de guardar se prueba la conexión. Si falla, revisa que el cortafuegos de ese servidor deje entrar a la IP del panel por el puerto 8443, y que Fail2Ban o Imunify360 no la tengan bloqueada.
+
+- **Credenciales:** se guardan en `data/servers.json` con permisos `600`, sin cifrar, igual que las del `.env`. La web nunca las vuelve a mostrar. Trata ese fichero, y sus copias de seguridad, como el `.env`.
+- **Avisos:** cada servidor tiene los suyos, por los mismos canales y con los mismos umbrales. El mensaje dice de cuál es.
+- **Registros (`LOG_FILES`):** solo los del servidor donde está instalado el panel, porque se leen del disco.
+
 ## Instalar como app (PWA)
 
 El panel se puede instalar como una app: en Chrome o Edge, con el icono de instalar de la barra de direcciones; en Safari (iPhone/iPad), con *Compartir → Añadir a pantalla de inicio*. Solo funciona por **HTTPS** (las opciones A y B lo cumplen) o en `localhost`.

@@ -47,7 +47,8 @@ function SentHistory({ entries }: { entries: SentAlert[] }) {
                     </p>
                   ))}
                   <p className={cn('text-xs', failed ? 'text-warning' : 'text-muted-foreground')}>
-                    {formatDateTime(e.at)} · {describeResults(e.results)}
+                    {formatDateTime(e.at)} · {e.host && `${e.host} · `}
+                    {describeResults(e.results)}
                     {e.attempts > 1 && ` · ${e.attempts} intentos`}
                   </p>
                 </div>
@@ -159,7 +160,7 @@ export function AlertsCard() {
                         <span className="text-foreground">{a.title}</span>
                         {a.detail && <span className="text-muted-foreground"> — {a.detail}</span>}
                         <span className="block text-xs text-muted-foreground">
-                          Desde el {formatDateTime(a.since)}
+                          {a.host && `${a.host} · `}Desde el {formatDateTime(a.since)}
                           {!a.notified && ' · pendiente de confirmar o de enviar'}
                         </span>
                       </span>

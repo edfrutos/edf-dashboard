@@ -159,6 +159,8 @@ export interface ActiveAlert {
   since: number;
   /** false mientras no se haya confirmado o no haya llegado a ningún canal */
   notified: boolean;
+  /** De qué servidor es (solo si hay varios) */
+  host?: string;
 }
 
 export interface AlertSendResult {
@@ -171,6 +173,8 @@ export interface AlertSendResult {
 export interface SentAlert {
   at: number;
   kind: 'alert' | 'test';
+  /** Servidor del que avisaba */
+  host?: string | null;
   /** Cambios que contaba, uno por línea y con su icono */
   lines: string[];
   results: AlertSendResult[];
@@ -188,4 +192,33 @@ export interface AlertsStatus {
   /** Últimos 50 mensajes, del más reciente al más antiguo. Falta en respuestas guardadas por versiones anteriores */
   history?: SentAlert[];
   active: ActiveAlert[];
+}
+
+/** Un servidor Plesk del panel. La API nunca devuelve su API key ni su contraseña. */
+export interface PleskServer {
+  id: string;
+  name: string;
+  url: string;
+  /** El del .env: no se edita desde la web */
+  primary: boolean;
+  user: string;
+  /** Con usuario y contraseña hay métricas, servicios y actividad; sin ellos, solo dominios */
+  hasXmlApi: boolean;
+  insecureTls: boolean;
+  expectedStopped: string[];
+  expectedInactive: string[];
+}
+
+/** Datos del formulario. Al editar, una clave o contraseña vacía conserva la guardada. */
+export interface PleskServerInput {
+  name: string;
+  url: string;
+  apiKey: string;
+  user: string;
+  password: string;
+  insecureTls: boolean;
+  expectedStopped: string;
+  expectedInactive: string;
+  /** Guardar aunque la prueba de conexión falle */
+  force?: boolean;
 }

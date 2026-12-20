@@ -3,77 +3,61 @@
  * - Servidor: CPU, RAM, disco, uptime (server.get_stat)
  * - Dominios: disco, ancho de banda (webspace.get con disk_usage/stat)
  *
- * Requiere PLESK_USER y PLESK_PASSWORD en .env (usuario admin/root).
- * Si no están configurados, las funciones devuelven null y se usan valores por defecto.
+ * Requiere usuario y contraseña de administrador (PLESK_USER y PLESK_PASSWORD en el .env, o los del
+ * formulario en los servidores añadidos). Sin ellos las funciones devuelven null.
+ * Cada función recibe al final el servidor al que preguntar; sin él, el del .env.
  */
-import https from 'https';
 import axios from 'axios';
 import { XMLParser } from 'fast-xml-parser';
-
-const PLESK_BASE = (process.env.PLESK_URL || '').replace(/\/api\/v2.*$/, '').replace(/\/$/, '') || '';
-const PLESK_USER = process.env.PLESK_USER || '';
-const PLESK_PASSWORD = process.env.PLESK_PASSWORD || '';
-const PLESK_INSECURE = process.env.PLESK_INSECURE_SKIP_TLS === '1' || process.env.PLESK_INSECURE_SKIP_TLS === 'true';
-
-const httpsAgent = new https.Agent({
-  rejectUnauthorized: !PLESK_INSECURE,
-});
+import { connectionOptions } from './plesk.js';
+import { hasXmlApi, primaryServer } from './servers.js';
 
 const parser = new XMLParser({ ignoreAttributes: false });
 
-function isConfigured() {
-  return !!(PLESK_BASE && PLESK_USER && PLESK_PASSWORD);
+async function sendPacket(packet, server) {
+  const response = await axios({
+    ...connectionOptions(server),
+    method: 'POST',
+    url: `${server.url}/enterprise/control/agent.php`,
+    data: `<?xml version="1.0" encoding="UTF-8"?><packet>${packet}</packet>`,
+    headers: {
+      'Content-Type': 'text/xml; charset=utf-8',
+      'HTTP_AUTH_LOGIN': server.user,
+      'HTTP_AUTH_PASSWD': server.password,
+    },
+  });
+  return parser.parse(response.data)?.packet ?? null;
 }
 
-async function pleskXmlRequest(packet) {
-  if (!isConfigured()) return null;
-  const url = `${PLESK_BASE}/enterprise/control/agent.php`;
-  const xml = `<?xml version="1.0" encoding="UTF-8"?><packet>${packet}</packet>`;
+async function pleskXmlRequest(packet, server) {
+  if (!hasXmlApi(server)) return null;
   try {
-    const response = await axios({
-      method: 'POST',
-      url,
-      data: xml,
-      headers: {
-        'Content-Type': 'text/xml; charset=utf-8',
-        'HTTP_AUTH_LOGIN': PLESK_USER,
-        'HTTP_AUTH_PASSWD': PLESK_PASSWORD,
-      },
-      httpsAgent,
-      timeout: 15000,
-    });
-    const data = parser.parse(response.data);
-    return data?.packet ?? null;
+    return await sendPacket(packet, server);
   } catch (err) {
     console.error('[pleskXml] Error:', err.message);
     return null;
   }
 }
 
+/** Comprueba el usuario y la contraseña. Lanza con el motivo que da Plesk. */
+export async function checkXmlApi(server) {
+  const packet = await sendPacket('<server><get><stat/></get></server>', server);
+  const failed = [packet?.system, packet?.server?.get?.result].find((r) => r?.status === 'error');
+  if (failed) throw new Error(String(failed.errtext ?? `error ${failed.errcode}`));
+  if (!packet?.server?.get?.result?.stat) throw new Error('respuesta inesperada de Plesk');
+}
+
 /** Avisar una sola vez si load_avg no encaja con el formato porcentual. */
 let warnedCpuFormat = false;
 
 /**
- * Servicios que se espera que estén detenidos (PLESK_SERVICES_EXPECTED_STOPPED, ids separados
- * por comas). P. ej. fail2ban cuando la protección la hace Imunify360.
- */
-function getExpectedStopped() {
-  return new Set(
-    (process.env.PLESK_SERVICES_EXPECTED_STOPPED || '')
-      .split(',')
-      .map((id) => id.trim().toLowerCase())
-      .filter(Boolean)
-  );
-}
-
-/**
  * Estado de los servicios de Plesk (<services_state>). Omite los no instalados (state 'none').
- * Marca expectedStopped en los detenidos que figuran en PLESK_SERVICES_EXPECTED_STOPPED.
+ * Marca expectedStopped en los detenidos a propósito (p. ej. fail2ban si la protección la hace Imunify360).
  * @returns {Array<{id: string, title: string, state: string, expectedStopped: boolean}>|null} null si Plesk no lo devuelve
  */
-function parseServicesState(servicesState) {
+function parseServicesState(servicesState, server) {
   if (!servicesState) return null;
-  const expectedStopped = getExpectedStopped();
+  const expectedStopped = new Set(server.expectedStopped.map((id) => id.toLowerCase()));
   const srv = servicesState.srv;
   const list = Array.isArray(srv) ? srv : srv ? [srv] : [];
   return list
@@ -95,11 +79,11 @@ function parseServicesState(servicesState) {
  * en una sola petición XML, para no multiplicar las llamadas a Plesk.
  * @returns {Promise<{cpuUsage: number, ramUsage: number, ramTotal: number, diskUsage: number, diskTotal: number, uptime: string, services: Array|null}|null>}
  */
-export async function getServerStatistics() {
+export async function getServerStatistics(server = primaryServer()) {
   const packet = '<server><get><stat/><services_state/></get></server>';
-  const result = await pleskXmlRequest(packet);
+  const result = await pleskXmlRequest(packet, server);
   if (!result?.server?.get?.result?.stat) return null;
-  const services = parseServicesState(result.server.get.result.services_state);
+  const services = parseServicesState(result.server.get.result.services_state, server);
 
   const stat = result.server.get.result.stat;
   const other = stat.other ?? {};
@@ -133,13 +117,12 @@ export async function getServerStatistics() {
   const load1 =
     typeof rawL1 === 'number' ? rawL1 : parseFloat(rawL1?.['#text'] ?? rawL1 ?? '0') || 0;
 
-  const cpuFormat = (process.env.PLESK_CPU_FORMAT || 'percent').trim().toLowerCase();
   let cpuUsage;
   /** 'exact' = % que informa Plesk; 'estimated' = derivado de la carga media */
   let cpuUsageNote;
   let numCores = null;
-  if (cpuFormat === 'load') {
-    numCores = parseInt(process.env.PLESK_CPU_CORES, 10) || 4;
+  if (server.cpuFormat === 'load') {
+    numCores = server.cpuCores;
     cpuUsage = Math.round((load1 / 100 / numCores) * 100);
     cpuUsageNote = 'estimated';
   } else {
@@ -155,7 +138,7 @@ export async function getServerStatistics() {
   cpuUsage = Math.min(100, Math.max(0, cpuUsage));
 
   if (process.env.DEBUG_PLESK_CPU === '1') {
-    console.log('[pleskXml] CPU raw:', { load_avg: load, load1, cpuFormat, numCores, cpuUsage, cpuUsageNote });
+    console.log('[pleskXml] CPU raw:', { load_avg: load, load1, cpuFormat: server.cpuFormat, numCores, cpuUsage, cpuUsageNote });
   }
 
   return {
@@ -186,10 +169,10 @@ function formatUptime(seconds) {
  * @param {number|string} webspaceId - ID de la suscripción (domain id en REST)
  * @returns {Promise<{diskUsage: number, diskQuota: number, bandwidth: number, domainExpiry: string}|null>}
  */
-export async function getWebspaceStats(webspaceId) {
+export async function getWebspaceStats(webspaceId, server = primaryServer()) {
   const id = String(webspaceId);
   const packet = `<webspace><get><filter><id>${id}</id></filter><dataset><disk_usage/><stat/><limits/><gen_info/></dataset></get></webspace>`;
-  const result = await pleskXmlRequest(packet);
+  const result = await pleskXmlRequest(packet, server);
   if (!result?.webspace?.get?.result) return null;
 
   const results = Array.isArray(result.webspace.get.result) ? result.webspace.get.result : [result.webspace.get.result];
@@ -250,9 +233,9 @@ function sumDiskUsage(diskUsage) {
  * @param {Array<{id: string, base_domain_id?: number}>} domains - Lista de dominios
  * @returns {Promise<Map<string, {diskUsage: number, diskQuota: number, bandwidth: number}>>}
  */
-export async function getWebspaceStatsBatch(domains) {
+export async function getWebspaceStatsBatch(domains, server = primaryServer()) {
   const map = new Map();
-  if (!isConfigured()) return map;
+  if (!hasXmlApi(server)) return map;
 
   const ids = new Set();
   const idToDomainIds = new Map(); // webspaceId -> [domain ids que lo usan]
@@ -266,7 +249,7 @@ export async function getWebspaceStatsBatch(domains) {
 
   await Promise.all(
     [...ids].map(async (id) => {
-      const stats = await getWebspaceStats(id);
+      const stats = await getWebspaceStats(id, server);
       if (stats) {
         for (const did of idToDomainIds.get(id) ?? []) {
           map.set(did, stats);
@@ -311,8 +294,8 @@ function eventLogResult(packet, operation) {
  * @returns {Promise<Array<{id: number, type: string, time: number|null, class: string, objectId: string, user: string, host: string}>|null>}
  *   la más reciente primero; null si la XML API no está configurada o Plesk no responde
  */
-export async function getActionLog(limit = 50) {
-  const last = eventLogResult(await pleskXmlRequest('<event_log><get-last-id/></event_log>'), 'get-last-id');
+export async function getActionLog(limit = 50, server = primaryServer()) {
+  const last = eventLogResult(await pleskXmlRequest('<event_log><get-last-id/></event_log>', server), 'get-last-id');
   if (!last) return null;
   const lastId = parseInt(last.id, 10);
   // Registro vacío: Plesk no devuelve id
@@ -320,7 +303,7 @@ export async function getActionLog(limit = 50) {
 
   const fromId = Math.max(1, lastId - limit + 1);
   const result = eventLogResult(
-    await pleskXmlRequest(`<event_log><get_events><lastId>${fromId}</lastId></get_events></event_log>`),
+    await pleskXmlRequest(`<event_log><get_events><lastId>${fromId}</lastId></get_events></event_log>`, server),
     'get_events',
   );
   if (!result) return null;
