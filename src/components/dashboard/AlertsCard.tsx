@@ -1,9 +1,10 @@
+import { useState } from 'react';
 import { AlertTriangle, BellRing, CheckCircle2, Loader2, Mail, Send, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useAlertsStatus, useForceMockData, useSendTestAlert } from '@/api/queries';
-import type { AlertChannelName, AlertSendResult } from '@/types/domain';
+import type { AlertChannelName, AlertSendResult, SentAlert } from '@/types/domain';
 import { cn } from '@/lib/utils';
 
 const CHANNEL_LABEL: Record<AlertChannelName, string> = { telegram: 'Telegram', email: 'Correo' };
@@ -19,6 +20,50 @@ function describeResults(results: AlertSendResult[]) {
 
 const ChannelIcon = ({ name }: { name: AlertChannelName }) =>
   name === 'email' ? <Mail className="h-4 w-4 text-primary" /> : <Send className="h-4 w-4 text-primary" />;
+
+const HISTORY_PREVIEW = 5;
+
+/** Mensajes enviados, del más reciente al más antiguo: los últimos 5 y el resto al desplegar */
+function SentHistory({ entries }: { entries: SentAlert[] }) {
+  const [expanded, setExpanded] = useState(false);
+  const shown = expanded ? entries : entries.slice(0, HISTORY_PREVIEW);
+  return (
+    <div>
+      <h3 className="mb-2 font-medium text-foreground">Mensajes enviados</h3>
+      {entries.length === 0 ? (
+        <p className="text-muted-foreground">Todavía no se ha enviado ninguno.</p>
+      ) : (
+        <ul className={cn('space-y-2', expanded && 'max-h-96 overflow-y-auto')} aria-label="Mensajes enviados" tabIndex={expanded ? 0 : undefined}>
+          {shown.map((e, i) => {
+            const failed = e.results.some((r) => !r.ok);
+            const StatusIcon = failed ? XCircle : CheckCircle2;
+            return (
+              <li key={`${e.at}-${i}`} className="flex items-start gap-2">
+                <StatusIcon className={cn('mt-0.5 h-4 w-4 shrink-0', failed ? 'text-warning' : 'text-success')} />
+                <div className="min-w-0 break-words">
+                  {e.lines.map((line, n) => (
+                    <p key={n} className="text-foreground">
+                      {line}
+                    </p>
+                  ))}
+                  <p className={cn('text-xs', failed ? 'text-warning' : 'text-muted-foreground')}>
+                    {formatDateTime(e.at)} · {describeResults(e.results)}
+                    {e.attempts > 1 && ` · ${e.attempts} intentos`}
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {entries.length > HISTORY_PREVIEW && (
+        <Button variant="ghost" size="sm" className="mt-2" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
+          {expanded ? 'Ver menos' : `Ver los ${entries.length}`}
+        </Button>
+      )}
+    </div>
+  );
+}
 
 /** Estado de los avisos por correo y Telegram (configurados en el .env del servidor) y envío de una prueba */
 export function AlertsCard() {
@@ -124,18 +169,7 @@ export function AlertsCard() {
               )}
             </div>
 
-            {data.lastSent && (
-              <p className={cn('flex items-start gap-2 text-xs', data.lastSent.results.some((r) => !r.ok) ? 'text-warning' : 'text-muted-foreground')}>
-                {data.lastSent.results.some((r) => !r.ok) ? (
-                  <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                ) : (
-                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                )}
-                <span>
-                  Último aviso: {formatDateTime(data.lastSent.at)} · {describeResults(data.lastSent.results)}
-                </span>
-              </p>
-            )}
+            <SentHistory entries={data.history ?? []} />
           </>
         )}
       </CardContent>

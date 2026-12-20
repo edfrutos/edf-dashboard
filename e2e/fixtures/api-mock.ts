@@ -78,7 +78,7 @@ export const mockAlertsDisabled = {
   settings: { diskPercent: 90, ramPercent: 95, sslDays: 14, remindHours: 24 },
   serverChecks: false,
   lastSslCheckAt: null,
-  lastSent: null,
+  history: [],
   active: [],
 };
 

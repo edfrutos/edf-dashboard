@@ -4,6 +4,7 @@
  */
 import os from 'os';
 import { AlertTracker, evaluateServer, evaluateSsl, formatAlertMessage, getAlertSettings } from './alerts.js';
+import { AlertHistory } from './alertHistory.js';
 import { sendToAll } from './notifiers.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -21,8 +22,9 @@ export class AlertMonitor {
    * @param {() => Promise<Array>} opts.fetchDomains dominios con su SSL (para los certificados)
    * @param {object} [opts.settings] getAlertSettings()
    * @param {string|null} [opts.stateFile] JSON con el estado; null = solo en memoria
+   * @param {string|null} [opts.historyFile] JSON con los últimos mensajes; null = solo en memoria
    */
-  constructor({ channels, fetchDomains, settings = getAlertSettings(), stateFile = null, now = () => Date.now() }) {
+  constructor({ channels, fetchDomains, settings = getAlertSettings(), stateFile = null, historyFile = null, now = () => Date.now() }) {
     this.channels = channels;
     this.fetchDomains = fetchDomains;
     this.settings = settings;
@@ -31,7 +33,7 @@ export class AlertMonitor {
     this.hostname = os.hostname();
     this.serverChecks = false;
     this.lastSslCheckAt = null;
-    this.lastSent = null; // { at, results }
+    this.history = new AlertHistory({ file: historyFile });
     this.lastTestAt = 0;
     this.timers = [];
     this.queue = Promise.resolve();
@@ -73,8 +75,7 @@ export class AlertMonitor {
     if (events.length === 0) return;
     const message = formatAlertMessage(events, { hostname: this.hostname, panelUrl: this.settings.panelUrl, now: this.now() });
     const results = await sendToAll(this.channels, message);
-    this.lastSent = { at: this.now(), results };
-    for (const r of results) if (!r.ok) console.error(`[alerts] Fallo al avisar por ${r.channel}: ${r.error}`);
+    this.history.add({ at: this.now(), kind: 'alert', lines: message.lines, results });
     // Si no llegó por ningún canal, los avisos nuevos quedan pendientes y se reintentan en la siguiente comprobación
     if (results.some((r) => r.ok)) this.tracker.markSent(events);
   }
@@ -86,8 +87,10 @@ export class AlertMonitor {
     this.lastTestAt = this.now();
     const results = await sendToAll(this.channels, {
       subject: `[EDF Dashboard] ${this.hostname}: mensaje de prueba`,
+      hostname: this.hostname,
       text: `EDF Dashboard · ${this.hostname}\n\n✅ Mensaje de prueba: los avisos llegan por este canal.\n\nEnviado desde la página Configuración del panel.`,
     });
+    this.history.add({ at: this.now(), kind: 'test', lines: ['Mensaje de prueba'], results });
     return { results };
   }
 
@@ -103,7 +106,7 @@ export class AlertMonitor {
       },
       serverChecks: this.serverChecks,
       lastSslCheckAt: this.lastSslCheckAt,
-      lastSent: this.lastSent,
+      history: this.history.list(),
       active: this.tracker.list(),
     };
   }
@@ -113,7 +116,7 @@ export class AlertMonitor {
    * certificados cada SSL_CHECK_INTERVAL_MS.
    */
   async start({ sampler = null, serverChecks = false } = {}) {
-    await this.tracker.load();
+    await Promise.all([this.tracker.load(), this.history.load()]);
     if (sampler && serverChecks) {
       this.unsubscribe = sampler.onTick((result) => this.handleServerResult(result));
       this.serverChecks = true;

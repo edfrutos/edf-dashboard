@@ -299,6 +299,7 @@ edf-dashboard/
 | 2026-12-15 | Dominios inactivos en la campana, con `PLESK_DOMAINS_EXPECTED_INACTIVE` para excluir los que lo están a propósito |
 | 2026-12-17 | Tests de componentes de `DomainCard`, `Header` y las páginas `Dominios` y `SSL` (28 tests nuevos) |
 | 2026-12-17 | Histórico de CPU, RAM y disco: muestreador en el backend (`server/services/metricsHistory.js`), `/api/server/history` y gráficas en `/servidor` con Recharts |
+| 2026-12-20 | Avisos: historial de los últimos 50 mensajes en Configuración y cada envío en el log; el nombre del servidor ya no sale como enlace en Telegram |
 | 2026-12-19 | Avisos: el mensaje de cierre distingue lo resuelto (✅) de lo que ya no se vigila (🔕), y un dato que falta ya no cierra el aviso |
 | 2026-12-19 | Avisos por correo y Telegram (servicios, disco/RAM, SSL, Plesk caído) con antirrepetición y mensaje de prueba. Corregido `networkMode: 'always'`, que no había llegado a `App.tsx` con la PWA |
 | 2026-12-18 | Panel principal personalizable: widgets visibles, orden y ancho, guardados en el navegador |
