@@ -1,12 +1,20 @@
 import https from 'https';
 import axios from 'axios';
+import { primaryServer } from './servers.js';
 
-const PLESK_URL = process.env.PLESK_URL?.replace(/\/$/, '') || '';
-const PLESK_API_KEY = process.env.PLESK_API_KEY || '';
-const PLESK_INSECURE = process.env.PLESK_INSECURE_SKIP_TLS === '1' || process.env.PLESK_INSECURE_SKIP_TLS === 'true';
+/*
+ * Cada función recibe al final el servidor al que preguntar (services/servers.js); sin él, el del .env.
+ */
 
-const httpsAgent = new https.Agent({
-  rejectUnauthorized: !PLESK_INSECURE,
+const strictAgent = new https.Agent({ rejectUnauthorized: true });
+const insecureAgent = new https.Agent({ rejectUnauthorized: false });
+
+/** Opciones de conexión comunes a la REST y la XML API */
+export const connectionOptions = (server) => ({
+  httpsAgent: server.insecureTls ? insecureAgent : strictAgent,
+  timeout: 15000,
+  // Una redirección reenviaría las credenciales a otro sitio
+  ...(server.primary ? {} : { maxRedirects: 0 }),
 });
 
 /** Error de la API de Plesk que conserva el código HTTP de la respuesta (err.status). */
@@ -18,25 +26,22 @@ export class PleskApiError extends Error {
   }
 }
 
-async function pleskFetch(path, options = {}) {
-  if (!PLESK_URL || !PLESK_API_KEY) {
+async function pleskFetch(path, server) {
+  if (!server.url || !server.apiKey) {
     throw new Error('PLESK_URL and PLESK_API_KEY must be set in environment');
   }
 
-  const url = `${PLESK_URL}${path.startsWith('/') ? path : `/${path}`}`;
+  const url = `${server.url}${path}`;
   try {
     const response = await axios({
-      ...options,
+      ...connectionOptions(server),
       url,
-      method: options.method || 'GET',
+      method: 'GET',
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
-        'X-API-Key': PLESK_API_KEY,
-        ...options.headers,
+        'X-API-Key': server.apiKey,
       },
-      httpsAgent,
-      timeout: 15000,
     });
     return response.data;
   } catch (err) {
@@ -45,10 +50,12 @@ async function pleskFetch(path, options = {}) {
       throw new PleskApiError(`Plesk API error ${err.response.status}: ${text}`, err.response.status);
     }
     if (err.code === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' || err.message?.includes('self-signed')) {
-      throw new Error('Plesk usa certificado autofirmado. Añade PLESK_INSECURE_SKIP_TLS=1 en .env');
+      throw new Error(
+        `Plesk usa certificado autofirmado. ${server.primary ? 'Añade PLESK_INSECURE_SKIP_TLS=1 en .env' : 'Marca «Aceptar certificado autofirmado»'}`,
+      );
     }
     if (err.code === 'ECONNREFUSED' || err.code === 'ENOTFOUND') {
-      throw new Error(`No se puede conectar a Plesk (${err.code}). Revisa PLESK_URL y que el servidor esté accesible.`);
+      throw new Error(`No se puede conectar a Plesk (${err.code}). Revisa ${server.primary ? 'PLESK_URL' : 'la dirección'} y que el servidor esté accesible.`);
     }
     throw new Error(err.message || 'fetch failed');
   }
@@ -63,18 +70,18 @@ function toArray(data) {
   return [];
 }
 
-export async function getDomains() {
-  const data = await pleskFetch('/api/v2/domains');
+export async function getDomains(server = primaryServer()) {
+  const data = await pleskFetch('/api/v2/domains', server);
   return toArray(data);
 }
 
-export async function getDomainById(id) {
-  const data = await pleskFetch(`/api/v2/domains/${id}`);
+export async function getDomainById(id, server = primaryServer()) {
+  const data = await pleskFetch(`/api/v2/domains/${id}`, server);
   return Array.isArray(data) ? data : (data?._embedded?.items ?? [data].filter(Boolean));
 }
 
-export async function getServerInfo() {
-  const data = await pleskFetch('/api/v2/server');
+export async function getServerInfo(server = primaryServer()) {
+  const data = await pleskFetch('/api/v2/server', server);
   return Array.isArray(data) ? data[0] : (data?.objects?.[0] ?? data?._embedded?.items?.[0] ?? data);
 }
 
@@ -86,9 +93,9 @@ function ipToString(ip) {
   return null;
 }
 
-export async function getServerIps() {
+export async function getServerIps(server = primaryServer()) {
   try {
-    const data = await pleskFetch('/api/v2/server/ips');
+    const data = await pleskFetch('/api/v2/server/ips', server);
     const ips = data?.objects ?? (Array.isArray(data) ? data : []);
     return ips.map((i) => ipToString(i)).filter(Boolean);
   } catch {
@@ -97,14 +104,14 @@ export async function getServerIps() {
 }
 
 /** Lista clientes/usuarios de Plesk (admins, resellers, customers). Lanza si Plesk falla. */
-export async function getClients() {
-  const data = await pleskFetch('/api/v2/clients');
+export async function getClients(server = primaryServer()) {
+  const data = await pleskFetch('/api/v2/clients', server);
   return toArray(data);
 }
 
-/** Obtiene el usuario administrador actual (desde Plesk o fallback a PLESK_USER) */
-export async function getAdminUser() {
-  const pleskUser = process.env.PLESK_USER || '';
+/** Obtiene el usuario administrador actual (desde Plesk, o si falla el usuario configurado) */
+export async function getAdminUser(server = primaryServer()) {
+  const pleskUser = server.user;
   const fallback = {
     login: pleskUser || 'admin',
     name: pleskUser || 'Administrador',
@@ -114,7 +121,7 @@ export async function getAdminUser() {
   };
 
   try {
-    const clients = await getClients();
+    const clients = await getClients(server);
     if (!Array.isArray(clients) || clients.length === 0) return fallback;
 
     const admin = clients.find(

@@ -15,6 +15,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ServerSelector } from './ServerSelector';
 import { useServerStats, useConfig } from '@/api/queries';
 import {
   Dialog,
@@ -108,6 +109,8 @@ export function SidebarContent() {
           </DialogContent>
         </Dialog>
       </div>
+
+      <ServerSelector />
 
       {/* Add Domain Button */}
       <div className="px-4 py-4">

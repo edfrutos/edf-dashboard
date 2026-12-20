@@ -8,6 +8,7 @@ import { DEFAULT_ALERTS_STATE_FILE, getAlertSettings } from '../services/alerts.
 import { getChannels } from '../services/notifiers.js';
 import { fetchDashboardDomains } from './domains.js';
 import { metricsSampler, xmlApiConfigured } from './server.js';
+import { hasXmlApi, requireOwnHeader, serverRegistry } from '../services/servers.js';
 
 export const alertsRouter = Router();
 
@@ -15,6 +16,34 @@ const CHANNEL_LABEL = { telegram: 'Telegram', email: 'correo' };
 
 /** Sin canales hasta que el punto de entrada llama a startAlerts() */
 let monitor = new AlertMonitor({ channels: [], fetchDomains: fetchDashboardDomains });
+
+/** Monitores de los servidores añadidos, por id. Comparten canales e historial con el principal. */
+const extraMonitors = new Map();
+
+export async function startServerAlerts(server, sampler, stateFile = null) {
+  if (!monitor.enabled) return;
+  const { id } = server;
+  const extra = new AlertMonitor({
+    channels: monitor.channels,
+    fetchDomains: () => fetchDashboardDomains(serverRegistry.get(id) ?? server),
+    settings: monitor.settings,
+    stateFile,
+    history: monitor.history,
+  });
+  // Hasta la primera consulta no se sabe el hostname: mejor el nombre que le puso el usuario
+  extra.hostname = server.name;
+  extraMonitors.set(id, extra);
+  await extra.start({ sampler, serverChecks: hasXmlApi(server) });
+}
+
+export async function stopServerAlerts(id) {
+  const extra = extraMonitors.get(id);
+  if (!extra) return;
+  extraMonitors.delete(id);
+  extra.stop();
+  await extra.queue;
+  await extra.tracker.writing;
+}
 
 /** Solo para tests */
 export function setAlertMonitor(m) {
@@ -52,17 +81,15 @@ export async function startAlerts({
 }
 
 alertsRouter.get('/', (_, res) => {
-  res.json(monitor.status());
+  const status = monitor.status();
+  if (extraMonitors.size === 0) return res.json(status);
+  // Con varios servidores, cada aviso activo dice de cuál es
+  const active = [monitor, ...extraMonitors.values()].flatMap((m) => m.tracker.list().map((a) => ({ ...a, host: m.hostname })));
+  res.json({ ...status, active });
 });
 
-/**
- * Mensaje de prueba. Exige una cabecera propia: un formulario de otra web no puede enviarla, así que
- * la autenticación Basic que el navegador adjunta sola no basta para dispararlo desde fuera (CSRF).
- */
-alertsRouter.post('/test', async (req, res) => {
-  if (req.get('X-EDF-Request') !== '1') {
-    return res.status(403).json({ error: 'Forbidden', message: 'Falta la cabecera X-EDF-Request' });
-  }
+/** Mensaje de prueba */
+alertsRouter.post('/test', requireOwnHeader, async (req, res) => {
   if (!monitor.enabled) {
     return res.status(409).json({ error: 'No channels', message: 'No hay ningún canal configurado (TELEGRAM_* o ALERT_EMAIL_TO)' });
   }

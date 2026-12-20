@@ -1,6 +1,8 @@
+import { useSyncExternalStore } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { PRIMARY_SERVER_ID, getSelectedServer, selectServer, subscribeSelectedServer } from '@/lib/selectedServer';
 import { api } from './client';
-import type { MetricsRange } from '@/types/domain';
+import type { MetricsRange, PleskServerInput } from '@/types/domain';
 
 /** Intervalo de refresco automático para datos en vivo (5 min). Un valor bajo puede hacer que Fail2Ban o Imunify360 bloqueen la IP del dashboard. */
 const REFRESH_INTERVAL = 5 * 60 * 1000;
@@ -9,11 +11,55 @@ export function useForceMockData() {
   return typeof window !== 'undefined' && sessionStorage.getItem('useMockData') === 'true';
 }
 
-export function useDomains() {
+/** Servidores del panel: el del .env y los añadidos en Configuración */
+export function useServers() {
   const forceMock = useForceMockData();
   return useQuery({
-    queryKey: ['domains', forceMock],
-    queryFn: api.getDomains,
+    queryKey: ['servers', forceMock],
+    queryFn: async () => (await api.getServers()).servers,
+    staleTime: 60 * 1000,
+    enabled: !forceMock,
+    retry: 1,
+  });
+}
+
+/**
+ * Servidor que se está viendo. Si el guardado ya no existe (borrado desde otro navegador), el primero.
+ * Todas las consultas que dependen del servidor lo llevan en su clave: cambiar de uno a otro nunca
+ * mezcla sus datos.
+ */
+export function useServerId() {
+  const stored = useSyncExternalStore(subscribeSelectedServer, getSelectedServer);
+  const { data } = useServers();
+  if (!Array.isArray(data) || data.length === 0 || data.some((s) => s.id === stored)) return stored;
+  return data[0].id;
+}
+
+export function useSaveServer() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string | null; input: PleskServerInput }) => api.saveServer(id, input),
+    onSuccess: () => queryClient.invalidateQueries(),
+  });
+}
+
+export function useDeleteServer() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.deleteServer(id),
+    onSuccess: async (_, id) => {
+      if (getSelectedServer() === id) selectServer(PRIMARY_SERVER_ID);
+      await queryClient.invalidateQueries({ queryKey: ['servers'] });
+    },
+  });
+}
+
+export function useDomains() {
+  const serverId = useServerId();
+  const forceMock = useForceMockData();
+  return useQuery({
+    queryKey: ['domains', forceMock, serverId],
+    queryFn: () => api.getDomains(serverId),
     staleTime: 60 * 1000,
     refetchInterval: forceMock ? false : REFRESH_INTERVAL,
     enabled: !forceMock,
@@ -22,18 +68,20 @@ export function useDomains() {
 }
 
 export function useConfig() {
+  const serverId = useServerId();
   return useQuery({
-    queryKey: ['config'],
-    queryFn: api.getConfig,
+    queryKey: ['config', serverId],
+    queryFn: () => api.getConfig(serverId),
     staleTime: 5 * 60 * 1000,
   });
 }
 
 export function useServerStats() {
+  const serverId = useServerId();
   const forceMock = useForceMockData();
   return useQuery({
-    queryKey: ['server', forceMock],
-    queryFn: api.getServer,
+    queryKey: ['server', forceMock, serverId],
+    queryFn: () => api.getServer(serverId),
     staleTime: 60 * 1000,
     refetchInterval: forceMock ? false : REFRESH_INTERVAL,
     enabled: !forceMock,
@@ -43,10 +91,11 @@ export function useServerStats() {
 
 /** Histórico de CPU, RAM y disco que guarda el backend (no consulta Plesk: lee lo ya muestreado) */
 export function useServerHistory(range: MetricsRange) {
+  const serverId = useServerId();
   const forceMock = useForceMockData();
   return useQuery({
-    queryKey: ['server-history', range, forceMock],
-    queryFn: () => api.getServerHistory(range),
+    queryKey: ['server-history', range, forceMock, serverId],
+    queryFn: () => api.getServerHistory(serverId, range),
     staleTime: 60 * 1000,
     refetchInterval: forceMock ? false : REFRESH_INTERVAL,
     enabled: !forceMock,
@@ -56,10 +105,11 @@ export function useServerHistory(range: MetricsRange) {
 
 /** Últimas acciones del Registro de acciones de Plesk (quién cambió qué y desde dónde) */
 export function useServerActivity() {
+  const serverId = useServerId();
   const forceMock = useForceMockData();
   return useQuery({
-    queryKey: ['server-activity', forceMock],
-    queryFn: api.getServerActivity,
+    queryKey: ['server-activity', forceMock, serverId],
+    queryFn: () => api.getServerActivity(serverId),
     staleTime: 60 * 1000,
     refetchInterval: forceMock ? false : REFRESH_INTERVAL,
     enabled: !forceMock,
@@ -69,10 +119,11 @@ export function useServerActivity() {
 
 /** Ficheros de log configurados en el backend (LOG_FILES) */
 export function useLogSources() {
+  const serverId = useServerId();
   const forceMock = useForceMockData();
   return useQuery({
-    queryKey: ['log-sources', forceMock],
-    queryFn: api.getLogSources,
+    queryKey: ['log-sources', forceMock, serverId],
+    queryFn: () => api.getLogSources(serverId),
     staleTime: 5 * 60 * 1000,
     enabled: !forceMock,
     retry: (failureCount, error) => failureCount < 2 && !String(error?.message).includes('401'),
@@ -81,10 +132,11 @@ export function useLogSources() {
 
 /** Últimas líneas de un log. Se leen del disco del servidor, no de Plesk: no cuentan para Fail2Ban */
 export function useLogTail(id: string | null, lines: number) {
+  const serverId = useServerId();
   const forceMock = useForceMockData();
   return useQuery({
-    queryKey: ['log-tail', id, lines, forceMock],
-    queryFn: () => api.getLogTail(id!, lines),
+    queryKey: ['log-tail', id, lines, forceMock, serverId],
+    queryFn: () => api.getLogTail(serverId, id!, lines),
     staleTime: 30 * 1000,
     refetchInterval: forceMock ? false : REFRESH_INTERVAL,
     enabled: !forceMock && id !== null,
@@ -93,10 +145,11 @@ export function useLogTail(id: string | null, lines: number) {
 }
 
 export function useUser() {
+  const serverId = useServerId();
   const forceMock = useForceMockData();
   return useQuery({
-    queryKey: ['user', forceMock],
-    queryFn: api.getUser,
+    queryKey: ['user', forceMock, serverId],
+    queryFn: () => api.getUser(serverId),
     staleTime: 5 * 60 * 1000,
     enabled: !forceMock,
     retry: (failureCount, error) => failureCount < 2 && !String(error?.message).includes('401'),
@@ -104,10 +157,11 @@ export function useUser() {
 }
 
 export function useClients() {
+  const serverId = useServerId();
   const forceMock = useForceMockData();
   return useQuery({
-    queryKey: ['clients', forceMock],
-    queryFn: api.getClients,
+    queryKey: ['clients', forceMock, serverId],
+    queryFn: () => api.getClients(serverId),
     staleTime: 60 * 1000,
     refetchInterval: forceMock ? false : REFRESH_INTERVAL,
     enabled: !forceMock,

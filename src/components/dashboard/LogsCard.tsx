@@ -119,6 +119,10 @@ export function LogsCard() {
           <div className="flex justify-center py-12">
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-label="Cargando registros" />
           </div>
+        ) : sourcesQuery.data?.remote && !usingSampleData ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">
+            Los registros solo están disponibles para el servidor donde está instalado el panel: se leen de su disco.
+          </p>
         ) : sources.length === 0 ? (
           <div className="space-y-2 py-6 text-center text-sm text-muted-foreground">
             <p>

@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useConfig, useClients } from '@/api/queries';
 import { AlertsCard } from '@/components/dashboard/AlertsCard';
+import { ServersCard } from '@/components/dashboard/ServersCard';
 import {
   Users,
   UserPlus,
@@ -125,6 +126,8 @@ export default function Configuracion() {
             Gestión de usuarios y configuración del servidor en Plesk
           </p>
         </div>
+
+        <ServersCard />
 
         <Card className="bg-card border-border">
           <CardHeader>

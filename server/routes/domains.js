@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { getDomains, getDomainById, getServerIps } from '../services/plesk.js';
 import { getCertificatesForDomains, getCertificateInfo } from '../services/sslCertificate.js';
 import { getWebspaceStatsBatch } from '../services/pleskXml.js';
+import { primaryServer } from '../services/servers.js';
 
 export const domainsRouter = Router();
 
@@ -67,16 +68,12 @@ function mapStatus(pleskStatus) {
 }
 
 /**
- * Dominios inactivos a propósito (PLESK_DOMAINS_EXPECTED_INACTIVE, nombres separados por comas):
+ * Dominios inactivos a propósito (expectedInactive del servidor):
  * no generan aviso en la campana. Un nombre cubre también sus subdominios, porque al suspender
  * una suscripción quedan inactivos con ella.
  */
-function getExpectedInactive() {
-  return (process.env.PLESK_DOMAINS_EXPECTED_INACTIVE || '')
-    .split(',')
-    .map((name) => name.trim().toLowerCase().replace(/^\*?\./, '').replace(/\.$/, ''))
-    .filter(Boolean);
-}
+const normalizeExpected = (names) =>
+  names.map((name) => name.toLowerCase().replace(/^\*?\./, '').replace(/\.$/, '')).filter(Boolean);
 
 function isExpectedInactive(name, expected) {
   const n = String(name || '').toLowerCase();
@@ -124,7 +121,7 @@ function extractDiskAndBandwidth(details) {
   return { diskUsage, diskQuota, bandwidth: bandwidthGb };
 }
 
-function mapPleskDomainToDashboard(pleskDomain, details = null, sslOverride = null, webspaceOverride = null) {
+function mapPleskDomainToDashboard(server, pleskDomain, details = null, sslOverride = null, webspaceOverride = null) {
   const isSubdomain = (pleskDomain.base_domain_id ?? 0) > 0;
   // Suscripción (webspace) cuyas métricas de disco/tráfico se muestran en esta fila.
   // Los subdominios comparten las de su suscripción padre: no deben sumarse dos veces.
@@ -152,7 +149,7 @@ function mapPleskDomainToDashboard(pleskDomain, details = null, sslOverride = nu
     name,
     ip,
     status,
-    expectedInactive: status === 'inactive' && isExpectedInactive(name, getExpectedInactive()),
+    expectedInactive: status === 'inactive' && isExpectedInactive(name, normalizeExpected(server.expectedInactive)),
     sslStatus: ssl.status,
     sslExpiry: ssl.expiry,
     ...(ssl.error ? { sslError: ssl.error } : {}),
@@ -175,10 +172,10 @@ function mapPleskDomainToDashboard(pleskDomain, details = null, sslOverride = nu
  * Todos los dominios con su SSL real (conexión TLS a cada uno), disco y tráfico.
  * La usan /api/domains y la comprobación periódica de certificados de los avisos.
  */
-export async function fetchDashboardDomains() {
+export async function fetchDashboardDomains(server = primaryServer()) {
   const [pleskDomains, serverIps] = await Promise.all([
-    getDomains(),
-    getServerIps(),
+    getDomains(server),
+    getServerIps(server),
   ]);
   const domainList = Array.isArray(pleskDomains) ? pleskDomains : [];
   const defaultIp = serverIps[0] ?? '-';
@@ -187,11 +184,11 @@ export async function fetchDashboardDomains() {
   const hostnames = domainList.map((d) => d.name || d.ascii_name).filter(Boolean);
   const [certsMap, webspaceStatsMap] = await Promise.all([
     getCertificatesForDomains(hostnames, 6),
-    getWebspaceStatsBatch(domainList),
+    getWebspaceStatsBatch(domainList, server),
   ]);
 
   const detailsResults = await Promise.allSettled(
-    domainList.map((d) => getDomainById(d.id))
+    domainList.map((d) => getDomainById(d.id, server))
   );
 
   return domainList.map((d, i) => {
@@ -201,7 +198,7 @@ export async function fetchDashboardDomains() {
     const hostname = d.name || d.ascii_name;
     const sslOverride = hostname ? certsMap.get(hostname) : null;
     const webspaceOverride = webspaceStatsMap.get(String(d.id)) ?? null;
-    const mapped = mapPleskDomainToDashboard(d, detailObj, sslOverride, webspaceOverride);
+    const mapped = mapPleskDomainToDashboard(server, d, detailObj, sslOverride, webspaceOverride);
     if (mapped.ip === '-' && defaultIp !== '-') mapped.ip = defaultIp;
     return mapped;
   });
@@ -209,7 +206,7 @@ export async function fetchDashboardDomains() {
 
 domainsRouter.get('/', async (req, res) => {
   try {
-    res.json(await fetchDashboardDomains());
+    res.json(await fetchDashboardDomains(req.plesk));
   } catch (error) {
     console.error('[domains] Error:', error.message);
     res.status(500).json({
@@ -225,16 +222,16 @@ domainsRouter.get('/:id', async (req, res) => {
     return res.status(400).json({ error: 'Invalid domain id', message: 'El id de dominio debe ser numérico' });
   }
   try {
-    const details = await getDomainById(req.params.id);
+    const details = await getDomainById(req.params.id, req.plesk);
     const domain = Array.isArray(details) ? details[0] : details;
     if (!domain) return res.status(404).json({ error: 'Domain not found' });
     const hostname = domain.name || domain.ascii_name;
     const [sslOverride, webspaceStatsMap] = await Promise.all([
       hostname ? getCertificateInfo(hostname) : null,
-      getWebspaceStatsBatch([domain]),
+      getWebspaceStatsBatch([domain], req.plesk),
     ]);
     const webspaceOverride = webspaceStatsMap.get(String(domain.id)) ?? null;
-    res.json(mapPleskDomainToDashboard(domain, domain, sslOverride, webspaceOverride));
+    res.json(mapPleskDomainToDashboard(req.plesk, domain, domain, sslOverride, webspaceOverride));
   } catch (error) {
     if (error.status === 404) {
       return res.status(404).json({ error: 'Domain not found', message: error.message });
