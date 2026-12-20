@@ -1,0 +1,88 @@
+name: Intento de despliegue
+
+# Un intento de despliegue por SSH. Lo llama deploy.yml, que decide si hace falta otro.
+on:
+  workflow_call:
+    inputs:
+      wait:
+        description: Segundos de espera antes de conectar
+        type: number
+        default: 0
+      last:
+        description: Si tampoco conecta, el despliegue falla
+        type: boolean
+        default: false
+    outputs:
+      unreachable:
+        description: 'true si SSH no llegó a conectar (en el servidor no se ha ejecutado nada)'
+        value: ${{ jobs.deploy.outputs.unreachable }}
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Desplegar en el servidor
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    outputs:
+      unreachable: ${{ steps.ssh.outputs.unreachable }}
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+      # workflow_dispatch no fija commit: el script toma el último de origin/main
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
+      WAIT: ${{ inputs.wait }}
+      LAST: ${{ inputs.last }}
+    steps:
+      - name: Comprobar la configuración
+        id: config
+        run: |
+          missing=""
+          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice title=Despliegue sin configurar::Faltan los secretos:$missing. Consulta docs/despliegue.md (Despliegue automático)."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Esperar antes de reintentar
+        if: steps.config.outputs.enabled == 'true' && inputs.wait > 0
+        run: sleep "$WAIT"
+
+      - name: Desplegar ${{ github.event.workflow_run.head_sha || 'el último main' }}
+        id: ssh
+        if: steps.config.outputs.enabled == 'true'
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # Huella del servidor fijada en un secreto: sin ella, un tercero podría hacerse pasar por él
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          log="$(mktemp)"
+          set +e
+          ssh -i ~/.ssh/deploy_key -p "${DEPLOY_PORT:-22}" \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
+            -o ConnectTimeout=20 -o ServerAliveInterval=30 \
+            "$DEPLOY_USER@$DEPLOY_HOST" "$DEPLOY_SHA" 2>&1 | tee "$log"
+          code="${PIPESTATUS[0]}"
+          set -e
+          # 255 es un error del propio ssh, pero también un corte a medias: solo vale si no llegó a conectar
+          if [ "$code" = 255 ] && [ "$LAST" != true ] &&
+            grep -qE '^ssh: connect to host |^Connection timed out during banner exchange' "$log"; then
+            echo "::warning title=Sin conexión con el servidor::SSH no llegó a conectar. Se reintenta desde otra máquina."
+            echo "unreachable=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          exit "$code"
+
+      - name: Borrar la clave
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
