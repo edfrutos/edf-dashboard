@@ -44,7 +44,7 @@ describe('getAlertSettings', () => {
 
 describe('evaluateServer', () => {
   it('sin problemas no hay condiciones; los detenidos a propósito no cuentan', () => {
-    expect(evaluateServer({ ok: true, stats: stats() }, settings)).toEqual({ scope: ['plesk', 'service', 'disk', 'ram'], conditions: [] });
+    expect(evaluateServer({ ok: true, stats: stats() }, settings)).toMatchObject({ scope: ['plesk', 'service', 'disk', 'ram'], conditions: [] });
   });
 
   it('detecta servicios detenidos y uso por encima del umbral', () => {
@@ -67,7 +67,7 @@ describe('evaluateServer', () => {
   });
 
   it('si Plesk falla solo evalúa la caída (no da por resuelto lo demás)', () => {
-    expect(evaluateServer({ ok: false, error: new Error('ECONNREFUSED') }, settings)).toEqual({
+    expect(evaluateServer({ ok: false, error: new Error('ECONNREFUSED') }, settings)).toMatchObject({
       scope: ['plesk'],
       conditions: [{ key: 'plesk', severity: 'critical', title: 'Plesk no responde', detail: 'ECONNREFUSED' }],
     });
@@ -160,6 +160,7 @@ describe('AlertTracker', () => {
     await b.load();
     expect(b.update({ scope: ['ssl'], conditions: [cond('ssl:a.es')] })).toEqual([]);
     expect(b.update({ scope: ['ssl'], conditions: [] }).map((e) => e.type)).toEqual(['resolve']);
+    await b.writing;
     await fs.rm(dir, { recursive: true, force: true });
   });
 });
@@ -168,14 +169,16 @@ describe('formatAlertMessage', () => {
   it('agrupa nuevo, sigue igual y resuelto en un solo mensaje', () => {
     const { subject, text } = formatAlertMessage(
       [
-        { type: 'resolve', key: 'disk', severity: 'warning', title: 'Disco al 91 %', detail: 'umbral 90 %', since: NOW },
+        { type: 'resolve', outcome: 'unwatched', key: 'service:php', severity: 'critical', title: 'PHP: ya no se vigila', detail: '', since: NOW },
+        { type: 'resolve', outcome: 'recovered', key: 'disk', severity: 'warning', title: 'Disco baja al 84 %', detail: 'umbral 90 %', since: NOW },
         { type: 'trigger', key: 'service:web', severity: 'critical', title: 'Servicio detenido: Web', detail: 'detenido', since: NOW },
       ],
       { hostname: 'srv.example.com', panelUrl: 'https://panel.example.com', now: NOW },
     );
-    expect(subject).toBe('[EDF Dashboard] srv.example.com: 1 aviso nuevo, 1 resuelto');
+    expect(subject).toBe('[EDF Dashboard] srv.example.com: 1 aviso nuevo, 1 resuelto, 1 sin vigilar');
     expect(text).toContain('Nuevo:\n🔴 Servicio detenido: Web — detenido');
-    expect(text).toContain('Resuelto:\n✅ Disco al 91 % — umbral 90 %');
+    expect(text).toContain('Resuelto:\n✅ Disco baja al 84 % — umbral 90 %');
+    expect(text).toContain('Sin vigilar:\n🔕 PHP: ya no se vigila\n');
     expect(text.indexOf('Nuevo:')).toBeLessThan(text.indexOf('Resuelto:'));
     expect(text).toContain('https://panel.example.com');
   });
@@ -257,6 +260,70 @@ describe('AlertMonitor', () => {
     expect(send).toHaveBeenCalledTimes(2);
     expect(m.status().active).toEqual([expect.objectContaining({ key: 'disk', notified: true })]);
     expect(m.hostname).toBe('srv.example.com');
+  });
+
+  describe('mensaje de cierre', () => {
+    const php = (over) => ({ id: 'plesk-php83-fpm', title: 'PHP-FPM 8.3.38', state: 'stopped', ...over });
+    const serverMonitor = async (bad, checks = 1) => {
+      const send = vi.fn().mockResolvedValue();
+      const m = new AlertMonitor({ channels: [channel(send)], fetchDomains: vi.fn(), settings, now: () => NOW });
+      for (let i = 0; i < checks; i++) await m.handleServerResult(bad);
+      expect(send).toHaveBeenCalledTimes(1);
+      send.mockClear();
+      return { m, send };
+    };
+    const ok = (over) => ({ ok: true, stats: stats(over) });
+
+    it.each([
+      ['arranca', [php({ state: 'running' })], 'Resuelto:\n✅ PHP-FPM 8.3.38 vuelve a funcionar\n'],
+      ['se marca como detenido a propósito', [php({ expectedStopped: true })], 'Sin vigilar:\n🔕 PHP-FPM 8.3.38: ya no se vigila — marcado como detenido a propósito\n'],
+      ['desaparece de Plesk', [], 'Sin vigilar:\n🔕 Servicio detenido: PHP-FPM 8.3.38 — ya no aparece en Plesk\n'],
+    ])('servicio que %s', async (_, services, expected) => {
+      const { m, send } = await serverMonitor(ok({ services: [php()] }), 2);
+      await m.handleServerResult(ok({ services }));
+      expect(send.mock.calls[0][0].text).toContain(expected);
+    });
+
+    it('disco que baja y Plesk que vuelve', async () => {
+      const disk = await serverMonitor(ok({ diskUsage: 95 }));
+      await disk.m.handleServerResult(ok({ diskUsage: 84 }));
+      expect(disk.send.mock.calls[0][0].text).toContain('✅ Disco baja al 84 % — umbral 90 %');
+
+      const plesk = await serverMonitor({ ok: false, error: new Error('ECONNREFUSED') }, 3);
+      await plesk.m.handleServerResult(ok());
+      expect(plesk.send.mock.calls[0][0].text).toContain('✅ Plesk vuelve a responder\n');
+    });
+
+    it('si Plesk no devuelve el dato, el aviso sigue abierto', async () => {
+      const service = await serverMonitor(ok({ services: [php()] }), 2);
+      await service.m.handleServerResult(ok({ services: null }));
+      expect(service.send).not.toHaveBeenCalled();
+      expect(service.m.status().active).toHaveLength(1);
+
+      const disk = await serverMonitor(ok({ diskUsage: 95 }));
+      await disk.m.handleServerResult(ok({ diskUsage: null }));
+      expect(disk.send).not.toHaveBeenCalled();
+      expect(disk.m.status().active).toHaveLength(1);
+    });
+
+    it.each([
+      ['se renueva', [{ name: 'a.es', sslStatus: 'valid', sslExpiry: '2027-03-01' }], '✅ SSL en regla: a.es — vence el 2027-03-01'],
+      ['es de un dominio inactivo a propósito', [{ name: 'a.es', sslStatus: 'expired', sslExpiry: '2026-12-01', expectedInactive: true }], '🔕 SSL de a.es: ya no se vigila'],
+      ['se quita', [{ name: 'a.es', sslStatus: 'none', sslExpiry: '' }], '🔕 SSL de a.es: ya no se vigila — el dominio no tiene certificado'],
+      ['es de un dominio borrado', [], '🔕 SSL vencido: a.es — ya no aparece en Plesk'],
+      ['no se pudo comprobar', [{ name: 'a.es', sslStatus: 'unknown', sslExpiry: '' }], null],
+    ])('certificado que %s', async (_, domains, expected) => {
+      const send = vi.fn().mockResolvedValue();
+      const fetchDomains = vi.fn()
+        .mockResolvedValueOnce([{ name: 'a.es', sslStatus: 'expired', sslExpiry: '2026-12-01' }])
+        .mockResolvedValueOnce(domains);
+      const m = new AlertMonitor({ channels: [channel(send)], fetchDomains, settings, now: () => NOW });
+      await m.checkSsl();
+      await m.checkSsl();
+      expect(send).toHaveBeenCalledTimes(expected ? 2 : 1);
+      if (expected) expect(send.mock.calls[1][0].text).toContain(expected);
+      else expect(m.status().active).toHaveLength(1);
+    });
   });
 
   it('comprueba los certificados y no toca nada si no puede obtener los dominios', async () => {

@@ -57,13 +57,18 @@ const percent = (used, total) =>
 
 const formatPct = (n) => `${String(n).replace('.', ',')} %`;
 
+/** Cómo se cierra un aviso: el problema se arregló, o se ha dejado de vigilar (que no es lo mismo) */
+const recovered = (title, detail = '') => ({ outcome: 'recovered', title, detail });
+const unwatched = (title, detail = '') => ({ outcome: 'unwatched', title, detail });
+
 /**
  * Condiciones del servidor a partir del resultado de una consulta del muestreador.
  * @param {{ ok: boolean, stats?: object, error?: Error }} result
  * @param {object} settings getAlertSettings()
  * @param {(key: string) => boolean} isActive si la condición ya estaba activa (para la histéresis)
- * @returns {{ scope: string[], conditions: Array<{key, severity, title, detail}> }}
- *   scope: tipos de condición evaluados; las activas de esos tipos que no aparezcan se dan por resueltas.
+ * @returns {{ scope: string[], conditions: Array<{key, severity, title, detail}>, closings: object }}
+ *   scope: tipos de condición evaluados; las activas de esos tipos que no aparezcan se cierran.
+ *   closings: por clave, cómo contar el cierre ({ outcome, title, detail }) si había un aviso activo.
  */
 export function evaluateServer(result, settings, isActive = () => false) {
   // Sin datos no se sabe nada de servicios ni de uso: solo se evalúa la caída, el resto queda como estaba
@@ -74,17 +79,32 @@ export function evaluateServer(result, settings, isActive = () => false) {
     return {
       scope: ['plesk'],
       conditions: [{ key: 'plesk', severity: 'critical', title: 'Plesk no responde', detail: reason }],
+      closings: {},
     };
   }
 
   const { stats } = result;
   const conditions = [];
+  const closings = { plesk: recovered('Plesk vuelve a responder') };
+  // Solo se evalúa lo que Plesk ha devuelto: un dato que falta no significa que el problema se haya resuelto
+  const scope = ['plesk'];
+  if (Array.isArray(stats.services)) scope.push('service');
   for (const s of Array.isArray(stats.services) ? stats.services : []) {
-    if (!s?.id || s.state === 'running' || s.expectedStopped) continue;
+    if (!s?.id) continue;
+    const key = `service:${s.id}`;
+    const name = s.title || s.id;
+    if (s.state === 'running') {
+      closings[key] = recovered(`${name} vuelve a funcionar`);
+      continue;
+    }
+    if (s.expectedStopped) {
+      closings[key] = unwatched(`${name}: ya no se vigila`, 'marcado como detenido a propósito');
+      continue;
+    }
     conditions.push({
-      key: `service:${s.id}`,
+      key,
       severity: 'critical',
-      title: `Servicio detenido: ${s.title || s.id}`,
+      title: `Servicio detenido: ${name}`,
       detail: s.state === 'stopped' ? 'detenido' : `en estado «${s.state}»`,
     });
   }
@@ -95,8 +115,12 @@ export function evaluateServer(result, settings, isActive = () => false) {
   ];
   for (const { key, label, value, threshold } of usage) {
     if (value === null) continue;
+    scope.push(key);
     const limit = isActive(key) ? threshold - HYSTERESIS : threshold;
-    if (value < limit) continue;
+    if (value < limit) {
+      closings[key] = recovered(`${label} baja al ${formatPct(value)}`, `umbral ${formatPct(threshold)}`);
+      continue;
+    }
     conditions.push({
       key,
       severity: value >= 98 ? 'critical' : 'warning',
@@ -105,7 +129,7 @@ export function evaluateServer(result, settings, isActive = () => false) {
     });
   }
 
-  return { scope: ['plesk', 'service', 'disk', 'ram'], conditions };
+  return { scope, conditions, closings };
 }
 
 /** Días hasta una fecha YYYY-MM-DD (negativo si ya pasó); null si no es válida */
@@ -122,15 +146,23 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 /**
  * Condiciones de certificados: vencidos, no confiables o que vencen en ≤ sslDays días.
  * Se ignoran los dominios inactivos a propósito (PLESK_DOMAINS_EXPECTED_INACTIVE) y las
- * comprobaciones que no pudieron completarse ('unknown': un fallo de red no es un certificado roto).
+ * comprobaciones que no pudieron completarse ('unknown': un fallo de red no es un certificado roto,
+ * ni tampoco uno arreglado: un aviso activo de ese dominio se queda como estaba, en `keep`).
  */
 export function evaluateSsl(domains, settings, now = Date.now()) {
   const conditions = [];
+  const closings = {};
+  const keep = [];
   const seen = new Set();
   for (const d of Array.isArray(domains) ? domains : []) {
     const name = typeof d?.name === 'string' ? d.name.trim().toLowerCase() : '';
-    if (!name || seen.has(name) || d.expectedInactive) continue;
+    if (!name || seen.has(name)) continue;
     seen.add(name);
+    const key = `ssl:${name}`;
+    if (d.expectedInactive) {
+      closings[key] = unwatched(`SSL de ${name}: ya no se vigila`, 'dominio marcado como inactivo a propósito');
+      continue;
+    }
     const days = daysUntil(d.sslExpiry, now);
     if (d.sslStatus === 'expired' || (days !== null && days < 0 && d.sslStatus !== 'none')) {
       conditions.push({ key: `ssl:${name}`, severity: 'critical', title: `SSL vencido: ${name}`, detail: d.sslExpiry ? `venció el ${d.sslExpiry}` : 'certificado vencido' });
@@ -143,9 +175,15 @@ export function evaluateSsl(domains, settings, now = Date.now()) {
         title: `SSL a punto de vencer: ${name}`,
         detail: days === 0 ? 'vence hoy' : `vence en ${plural(days, 'día', 'días')} (${d.sslExpiry})`,
       });
+    } else if (d.sslStatus === 'none') {
+      closings[key] = unwatched(`SSL de ${name}: ya no se vigila`, 'el dominio no tiene certificado');
+    } else if ((d.sslStatus === 'expiring' || d.sslStatus === 'valid') && days !== null) {
+      closings[key] = recovered(`SSL en regla: ${name}`, `vence el ${d.sslExpiry}`);
+    } else {
+      keep.push(key);
     }
   }
-  return { scope: ['ssl'], conditions };
+  return { scope: ['ssl'], conditions, closings, keep };
 }
 
 /**
@@ -167,13 +205,14 @@ export class AlertTracker {
   }
 
   /**
-   * @param {{ scope: string[], conditions: Array<{key, severity, title, detail}> }} evaluation
-   * @returns {Array<{type: 'trigger'|'remind'|'resolve', key, severity, title, detail, since}>}
+   * @param {{ scope: string[], conditions: Array<{key, severity, title, detail}>, closings?: object, keep?: string[] }} evaluation
+   *   closings: cómo contar el cierre de cada clave; keep: claves sin datos esta vez, que siguen como estaban
+   * @returns {Array<{type: 'trigger'|'remind'|'resolve', key, severity, title, detail, since, outcome?: 'recovered'|'unwatched'}>}
    */
-  update({ scope, conditions }) {
+  update({ scope, conditions, closings = {}, keep = [] }) {
     const now = this.now();
     const events = [];
-    const present = new Set();
+    const present = new Set(keep);
 
     for (const c of conditions) {
       present.add(c.key);
@@ -195,7 +234,9 @@ export class AlertTracker {
       if (present.has(key) || !scope.includes(kindOf(key))) continue;
       this.active.delete(key);
       // Lo que nunca se llegó a avisar (no confirmado) desaparece sin ruido
-      if (entry.notifiedAt) events.push({ type: 'resolve', ...pick(entry) });
+      // Sin cierre conocido, el servicio o el dominio ya no está en la lista: no consta que se arreglara
+      const closing = closings[key] ?? unwatched(entry.title, 'ya no aparece en Plesk');
+      if (entry.notifiedAt) events.push({ type: 'resolve', ...pick(entry), ...closing });
     }
 
     this.save();
@@ -260,7 +301,11 @@ export class AlertTracker {
 
 const pick = ({ key, severity, title, detail, since }) => ({ key, severity, title, detail, since });
 
-const ICON = { trigger: { critical: '🔴', warning: '🟠' }, remind: { critical: '🔁', warning: '🔁' }, resolve: { critical: '✅', warning: '✅' } };
+const iconOf = (e) => {
+  if (e.type === 'trigger') return e.severity === 'critical' ? '🔴' : '🟠';
+  if (e.type === 'remind') return '🔁';
+  return e.outcome === 'unwatched' ? '🔕' : '✅';
+};
 
 /** Hora local del servidor, legible en español */
 function formatDate(t) {
@@ -269,27 +314,30 @@ function formatDate(t) {
 
 /**
  * Un solo mensaje por comprobación con todos los cambios: primero lo nuevo, luego lo que sigue
- * y al final lo resuelto.
+ * y al final lo resuelto y lo que ya no se vigila.
  * @returns {{ subject: string, text: string }}
  */
 export function formatAlertMessage(events, { hostname = 'servidor', panelUrl = null, now = Date.now() } = {}) {
   const groups = {
     trigger: events.filter((e) => e.type === 'trigger'),
     remind: events.filter((e) => e.type === 'remind'),
-    resolve: events.filter((e) => e.type === 'resolve'),
+    resolve: events.filter((e) => e.type === 'resolve' && e.outcome !== 'unwatched'),
+    unwatched: events.filter((e) => e.type === 'resolve' && e.outcome === 'unwatched'),
   };
-  const line = (e) => `${ICON[e.type][e.severity] ?? '•'} ${e.title}${e.detail ? ` — ${e.detail}` : ''}`;
+  const line = (e) => `${iconOf(e)} ${e.title}${e.detail ? ` — ${e.detail}` : ''}`;
   const sections = [];
   if (groups.trigger.length) sections.push(['Nuevo', groups.trigger.map(line)]);
   if (groups.remind.length) {
     sections.push(['Sigue igual', groups.remind.map((e) => `${line(e)} (desde ${formatDate(e.since)})`)]);
   }
   if (groups.resolve.length) sections.push(['Resuelto', groups.resolve.map(line)]);
+  if (groups.unwatched.length) sections.push(['Sin vigilar', groups.unwatched.map(line)]);
 
   const parts = [];
   if (groups.trigger.length) parts.push(plural(groups.trigger.length, 'aviso nuevo', 'avisos nuevos'));
   if (groups.remind.length) parts.push(plural(groups.remind.length, 'pendiente', 'pendientes'));
   if (groups.resolve.length) parts.push(plural(groups.resolve.length, 'resuelto', 'resueltos'));
+  if (groups.unwatched.length) parts.push(`${groups.unwatched.length} sin vigilar`);
   const subject = `[EDF Dashboard] ${hostname}: ${parts.join(', ')}`;
 
   const text = [
