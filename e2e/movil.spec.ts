@@ -48,6 +48,6 @@ test.describe('Pantallas estrechas', () => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Abrir menú' }).click();
     await page.getByRole('dialog', { name: 'Menú' }).getByTitle('Conectar por SSH').click();
-    await expect(page.getByRole('dialog', { name: 'Terminal SSH' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Terminal SSH' })).toContainText('PLESK_PUBLIC_URL');
   });
 });

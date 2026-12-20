@@ -130,7 +130,7 @@ function SSLCertificatesTable({ domains }: SSLCertificatesTableProps) {
                           'noopener,noreferrer'
                         )
                       }
-                      title={!pleskPanelBase ? 'Configura PLESK_URL en el servidor' : 'Abrir gestión SSL en Plesk'}
+                      title={!pleskPanelBase ? 'Configura PLESK_PUBLIC_URL en el servidor' : 'Abrir gestión SSL en Plesk'}
                     >
                       Renovar SSL
                     </Button>

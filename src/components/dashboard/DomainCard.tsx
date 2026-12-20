@@ -117,7 +117,7 @@ export function DomainCard({ domain }: DomainCardProps) {
                 className="gap-2 cursor-pointer"
                 onSelect={handleConfigurar}
                 disabled={!pleskPanelBase}
-                title={!pleskPanelBase ? 'Configura PLESK_URL en el servidor' : undefined}
+                title={!pleskPanelBase ? 'Configura PLESK_PUBLIC_URL en el servidor' : undefined}
               >
                 <Settings className="h-4 w-4" />
                 Configurar
@@ -127,7 +127,7 @@ export function DomainCard({ domain }: DomainCardProps) {
                 className="gap-2 cursor-pointer"
                 onSelect={handleRenovarSSL}
                 disabled={!pleskPanelBase}
-                title={!pleskPanelBase ? 'Configura PLESK_URL en el servidor' : undefined}
+                title={!pleskPanelBase ? 'Configura PLESK_PUBLIC_URL en el servidor' : undefined}
               >
                 <Shield className="h-4 w-4" />
                 Renovar SSL

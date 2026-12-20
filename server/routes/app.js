@@ -8,7 +8,7 @@ import { serverRouter } from './server.js';
 import { alertsRouter } from './alerts.js';
 import { serversRouter } from './servers.js';
 import { getAdminUser, getClients, getDomains } from '../services/plesk.js';
-import { resolveServer } from '../services/servers.js';
+import { browserUrl, resolveServer } from '../services/servers.js';
 
 export const appRouter = Router();
 
@@ -37,16 +37,8 @@ appRouter.get('/clients', resolveServer, async (req, res) => {
 });
 
 appRouter.get('/config', resolveServer, (req, res) => {
-  const { url } = req.plesk;
-  let sshHost = null;
-  if (url) {
-    try {
-      sshHost = new URL(url.startsWith('http') ? url : `https://${url}`).hostname;
-    } catch {
-      sshHost = url.replace(/^https?:\/\//, '').split(':')[0].split('/')[0];
-    }
-  }
-  res.json({ pleskPanelBase: url || null, sshHost });
+  const pleskPanelBase = browserUrl(req.plesk);
+  res.json({ pleskPanelBase, sshHost: pleskPanelBase && new URL(pleskPanelBase).hostname });
 });
 
 appRouter.get('/plesk-test', resolveServer, async (req, res) => {

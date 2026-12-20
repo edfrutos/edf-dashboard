@@ -22,6 +22,27 @@ const splitList = (value) =>
     .map((s) => s.trim())
     .filter(Boolean);
 
+/** Direcciones que solo valen dentro de la propia máquina */
+const isLoopback = (hostname) => hostname === 'localhost' || hostname === '[::1]' || /^127\./.test(hostname);
+
+/**
+ * Dirección de Plesk para los enlaces que abre el navegador. No siempre es la que usa el backend: con el
+ * panel en el propio servidor, PLESK_URL suele ser localhost y hace falta PLESK_PUBLIC_URL.
+ * null = no se conoce (mejor sin enlace que con uno que lleva al ordenador de quien mira).
+ */
+export function browserUrl(server) {
+  for (const value of [server.publicUrl, server.url]) {
+    if (!value) continue;
+    try {
+      const u = new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`);
+      if (!isLoopback(u.hostname)) return u.origin;
+    } catch {
+      /* mal escrita: como si no estuviera */
+    }
+  }
+  return null;
+}
+
 /** El servidor del .env. Se lee en cada llamada: sin PLESK_URL existe igualmente, pero sin configurar. */
 export function primaryServer(env = process.env) {
   const url = (env.PLESK_URL || '').replace(/\/api\/v2.*$/, '').replace(/\/$/, '');
@@ -30,6 +51,7 @@ export function primaryServer(env = process.env) {
     name: 'Servidor principal',
     primary: true,
     url,
+    publicUrl: (env.PLESK_PUBLIC_URL || '').trim(),
     apiKey: env.PLESK_API_KEY || '',
     user: env.PLESK_USER || '',
     password: env.PLESK_PASSWORD || '',

@@ -45,12 +45,12 @@ export function SidebarContent() {
   const { data: config } = useConfig();
   const hostname = serverStats?.hostname || 'srv-plesk-01.ejemplo.es';
   const pleskPanelBase = config?.pleskPanelBase ?? null;
-  const sshHost = config?.sshHost || hostname.split('.')[0] || hostname;
-  const sshCommand = `ssh root@${sshHost}`;
+  const sshCommand = config?.sshHost ? `ssh root@${config.sshHost}` : null;
   const pleskSshTerminalUrl = pleskPanelBase ? `${pleskPanelBase}/modules/ssh-terminal/` : null;
   const [copied, setCopied] = useState(false);
 
   const handleCopySsh = async () => {
+    if (!sshCommand) return;
     try {
       await navigator.clipboard.writeText(sshCommand);
       setCopied(true);
@@ -85,7 +85,7 @@ export function SidebarContent() {
             <DialogHeader>
               <DialogTitle>Terminal SSH</DialogTitle>
               <DialogDescription>
-                Conéctate al servidor por SSH. Las credenciales son las mismas que para el login de Plesk.
+                Conéctate al servidor por SSH con tu clave o la contraseña de root. Si entras con otro usuario, cámbialo en el comando.
               </DialogDescription>
             </DialogHeader>
             {pleskSshTerminalUrl && (
@@ -97,15 +97,24 @@ export function SidebarContent() {
                 </a>
               </Button>
             )}
-            <div className="flex items-center gap-2 rounded-lg bg-secondary/50 p-3 font-mono text-sm">
-              <code className="flex-1 break-all">{sshCommand}</code>
-              <Button variant="outline" size="icon" onClick={handleCopySsh} className="shrink-0">
-                {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {pleskSshTerminalUrl ? 'O copia el comando para usar tu terminal local.' : 'Copia el comando y ejecútalo en tu terminal local.'}
-            </p>
+            {sshCommand ? (
+              <>
+                <div className="flex items-center gap-2 rounded-lg bg-secondary/50 p-3 font-mono text-sm">
+                  <code className="flex-1 break-all">{sshCommand}</code>
+                  <Button variant="outline" size="icon" onClick={handleCopySsh} className="shrink-0">
+                    {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {pleskSshTerminalUrl ? 'O copia el comando para usar tu terminal local.' : 'Copia el comando y ejecútalo en tu terminal local.'}
+                </p>
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Falta la dirección pública del servidor: añade <code className="font-mono text-foreground">PLESK_PUBLIC_URL</code> al{' '}
+                <code className="font-mono text-foreground">.env</code> y reinicia el panel.
+              </p>
+            )}
           </DialogContent>
         </Dialog>
       </div>
@@ -122,7 +131,7 @@ export function SidebarContent() {
             </a>
           </Button>
         ) : (
-          <Button className="w-full gap-2 bg-primary hover:bg-primary/90" disabled title="Configura PLESK_URL">
+          <Button className="w-full gap-2 bg-primary hover:bg-primary/90" disabled title="Configura PLESK_PUBLIC_URL en el servidor">
             <Plus className="h-4 w-4" />
             Añadir Dominio
           </Button>

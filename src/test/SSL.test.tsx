@@ -149,6 +149,6 @@ describe('Página SSL', () => {
     await user.click(screen.getByRole('tab', { name: 'Tabla' }));
     const button = within(screen.getByText('pronto.es').closest('tr')!).getByRole('button', { name: 'Renovar SSL' });
     expect(button).toBeDisabled();
-    expect(button).toHaveAttribute('title', 'Configura PLESK_URL en el servidor');
+    expect(button).toHaveAttribute('title', 'Configura PLESK_PUBLIC_URL en el servidor');
   });
 });

@@ -47,6 +47,8 @@ DASHBOARD_PASSWORD=una-contraseña-larga-y-única
 - **Opción B**: añade `HOST=0.0.0.0`, `TLS_CERT_FILE` y `TLS_KEY_FILE`. Si falta la contraseña o el certificado, el servidor **no arranca**: es intencionado.
 
 > **Si el panel está en el mismo servidor que Plesk**, puedes usar `PLESK_URL=https://localhost:8443` con `PLESK_INSECURE_SKIP_TLS=1` (el certificado de Plesk no es para `localhost`). Así las peticiones no salen a la red, y no hace falta ponerle restricción de IP a la API key ni preocuparse de que Fail2Ban o Imunify360 bloqueen la IP del panel.
+>
+> En ese caso añade también `PLESK_PUBLIC_URL=https://tu-servidor:8443`, la dirección con la que abres Plesk en el navegador. La usan los enlaces a Plesk y el comando SSH; sin ella, esos enlaces salen desactivados.
 
 ## 3. Servicio systemd
 
