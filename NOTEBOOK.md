@@ -16,6 +16,11 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 | **Fallback a mock** | Si la API no está disponible, usa datos de ejemplo para desarrollo/demo |
 | **Vista dual** | Dominios mostrados en tarjetas o en tabla |
 | **Indicador de origen** | Badge "Datos en vivo desde Plesk" o "Usando datos de ejemplo" según la fuente |
+| **Histórico, actividad y registros** | Gráficas de 7 días, Registro de acciones de Plesk y final de los ficheros de log |
+| **Avisos** | Campana en el panel, y mensajes por Telegram y correo aunque nadie lo tenga abierto |
+| **Varios servidores** | Otros Plesk añadidos desde Configuración, con selector en el menú |
+| **App instalable (PWA)** | Con los últimos datos guardados sin conexión; adaptada a móvil |
+| **Panel personalizable** | Widgets visibles, orden y ancho, por navegador |
 | **Tema oscuro** | Interfaz con tema oscuro y componentes shadcn/ui |
 
 ### Stack técnico
@@ -23,7 +28,7 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 - **Frontend**: React 19, TypeScript 6, Vite 8, Tailwind CSS 4, shadcn/ui, TanStack Query 5, React Router 8, Recharts 3
 - **Backend**: Express 5, Node.js 22
 - **Calidad**: ESLint 10, Vitest 5 (unitarios), Playwright (E2E), GitHub Actions (CI), Dependabot (semanal)
-- **API Plesk**: REST API v2 (HTTPS, API Key)
+- **API Plesk**: REST API v2 (API key) y XML API (usuario y contraseña de administrador)
 
 ---
 
@@ -46,6 +51,13 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
   - `GET /api/domains` — Lista de dominios con detalles
   - `GET /api/domains/:id` — Detalle de un dominio
   - `GET /api/server` — Estado del servidor
+  - `GET /api/server/history?range=24h|7d` — Histórico de CPU, RAM y disco
+  - `GET /api/server/activity?limit=1-200` — Registro de acciones de Plesk
+  - `GET /api/server/logs` y `/logs/:id?lines=1-1000` — Ficheros de `LOG_FILES` y su final
+  - `GET /api/alerts` y `POST /api/alerts/test` — Estado de los avisos y mensaje de prueba
+  - `GET|POST /api/servers`, `PUT|DELETE /api/servers/:id` — Servidores añadidos (nunca devuelve credenciales)
+  - Las rutas de dominios, servidor, configuración, usuario, clientes y prueba aceptan `?server=<id>`; sin él, el principal
+  - Las que cambian algo exigen la cabecera `X-EDF-Request: 1` (CSRF)
   - `GET /api/health` — Health check
   - `GET /api/plesk-test` — Prueba de conexión a Plesk
   - `GET /api/config` — Configuración frontend (pleskPanelBase, sshHost)
@@ -61,12 +73,13 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 - [x] **Mapeo de datos**: Conversión de respuestas Plesk al formato del dashboard
 - [x] **Soporte TLS**: `PLESK_INSECURE_SKIP_TLS=1` para certificados autofirmados
 - [x] **Acceso al proxy** (`server/security.js`): Basic auth (`DASHBOARD_USER`/`DASHBOARD_PASSWORD`), escucha en `127.0.0.1` por defecto; fuera de loopback exige credenciales y TLS (`TLS_CERT_FILE`/`TLS_KEY_FILE`) o el proceso no arranca
+- [x] **Bloqueo por intentos** (`server/loginThrottle.js`): 10 contraseñas distintas incorrectas en 15 min bloquean la IP otros 15
 - [x] **Estado real de los servicios**: con `PLESK_SERVICES_EXPECTED_STOPPED` para los detenidos a propósito (p. ej. `fail2ban` si se usa Imunify360)
 
 ### 2.3 Integración Plesk
 
-- [x] Variables de entorno: `PLESK_URL`, `PLESK_API_KEY`, `PLESK_INSECURE_SKIP_TLS`, `PLESK_USER`, `PLESK_PASSWORD` (opcionales, para XML API), `PLESK_CPU_CORES` (núcleos para load average), `DEBUG_PLESK_CPU=1` (depuración CPU)
-- [x] CPU: heurística l1 (% vs load average): l1>100 → load×100; decimales en (0.1,20) → load average. API devuelve `cpuUsageNote` (exact/estimated). Tooltip en barra CPU según origen
+- [x] Variables de entorno: `PLESK_URL`, `PLESK_PUBLIC_URL` (enlaces del navegador, si `PLESK_URL` es local), `PLESK_API_KEY`, `PLESK_INSECURE_SKIP_TLS`, `PLESK_USER` y `PLESK_PASSWORD` (opcionales, para la XML API), `PLESK_CPU_FORMAT` y `PLESK_CPU_CORES`, `DEBUG_PLESK_CPU=1`. Lista completa en `.env.example`
+- [x] CPU: `l1` de la XML API es el % de uso, como documenta Plesk; con `PLESK_CPU_FORMAT=load` se estima como load average / `PLESK_CPU_CORES`. La API devuelve `cpuUsageNote` (exact/estimated) y la barra de CPU lo explica
 - [x] Normalización de IPs en backend y frontend (objetos → strings)
 - [x] Fallback a datos mock cuando la API falla o no está configurada
 
@@ -93,7 +106,7 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 
 ### 3.2 Acciones implementadas
 
-- [x] **Añadir dominio**: Abre /admin/domain/list en Plesk (requiere PLESK_URL)
+- [x] **Añadir dominio**: Abre /admin/domain/list en Plesk (requiere conocer la dirección pública: `PLESK_URL` o `PLESK_PUBLIC_URL`)
 - [x] **Abrir sitio**: Abre `https://{dominio}` en nueva pestaña
 - [x] **Configurar**: Abre panel Plesk del dominio (requiere PLESK_URL)
 - [x] **Renovar SSL**: Abre gestión SSL en Plesk (requiere PLESK_URL)
@@ -188,31 +201,44 @@ npm run test:e2e:ui   # Con interfaz
 edf-dashboard/
 ├── .github/
 │   ├── workflows/ci.yml   # Tipos, lint, Vitest, build y E2E en cada PR y push a main
+│   ├── workflows/deploy.yml          # Despliegue tras el CI en main (hasta tres intentos)
+│   ├── workflows/deploy-attempt.yml  # Un intento por SSH
 │   └── dependabot.yml     # Actualizaciones semanales de npm agrupadas
+├── data/                  # Histórico, avisos y servers.json (credenciales); fuera de git
+├── public/                # Logo e iconos
+├── scripts/deploy.sh      # Despliegue en el servidor, con vuelta atrás
 ├── server/
 │   ├── dev-server.js      # Servidor unificado (Vite + Express)
 │   ├── index.js           # Solo API (modo separado)
 │   ├── security.js        # Basic auth, dirección de escucha y TLS
-│   ├── test/              # Vitest (node): security, pleskXml, rutas
+│   ├── loginThrottle.js   # Bloqueo por contraseñas incorrectas
+│   ├── test/              # Vitest (node)
 │   ├── routes/
 │   │   ├── app.js         # Monta las rutas /api tras basicAuth()
 │   │   ├── domains.js     # /api/domains
-│   │   └── server.js      # /api/server
+│   │   ├── server.js      # /api/server (estado, histórico, actividad, logs)
+│   │   ├── alerts.js      # /api/alerts
+│   │   └── servers.js     # /api/servers
 │   └── services/
 │       ├── plesk.js       # Cliente API REST Plesk v2
 │       ├── pleskXml.js    # Cliente XML API (estadísticas: CPU, RAM, disco, uptime, webspace)
+│       ├── servers.js     # Servidor del .env y los añadidos en Configuración
+│       ├── metricsHistory.js  # Muestreo cada 5 min
+│       ├── alerts.js, alertMonitor.js, alertHistory.js, notifiers.js  # Avisos
+│       ├── logFiles.js    # Final de los ficheros de LOG_FILES
 │       └── sslCertificate.js
 ├── src/
 │   ├── api/
 │   │   ├── client.ts      # Cliente HTTP
 │   │   └── queries.ts     # React Query hooks
 │   ├── components/
-│   │   ├── dashboard/     # DomainCard, DomainsTable, ServerStatus, StatsCard
-│   │   ├── layout/        # DashboardLayout, Header, NotificationsMenu, Sidebar
+│   │   ├── dashboard/     # Tarjetas y tablas: dominios, servidor, avisos, servidores, registros…
+│   │   ├── layout/        # DashboardLayout, Header, NotificationsMenu, Sidebar, MobileNav, ServerSelector
+│   │   ├── pwa/           # Aviso de versión nueva y de falta de conexión
 │   │   └── ui/            # shadcn components
 │   ├── data/
 │   │   └── mockData.ts    # Datos de ejemplo
-│   ├── lib/               # domainSort, format, sslAlerts, notifications, csv, domainsCsv, serverCsv, statusLabels
+│   ├── lib/               # Lógica sin interfaz: formato, CSV, notificaciones, conexión, servidor elegido…
 │   ├── test/              # Vitest (frontend): setup, tests de src/lib y de componentes
 │   ├── pages/
 │   │   ├── Index.tsx      # Dashboard
@@ -227,11 +253,7 @@ edf-dashboard/
 │       └── domain.ts      # Domain, ServerStats
 ├── e2e/
 │   ├── fixtures/api-mock.ts   # Mocks API para tests
-│   ├── app.spec.ts            # Tests navegación
-│   ├── dominios.spec.ts       # Tests lista, búsqueda, vista
-│   ├── rutas.spec.ts          # Tests de todas las rutas
-│   ├── notificaciones.spec.ts # Campana de notificaciones
-│   └── exportar.spec.ts       # Exportación CSV (dominios y servidor)
+│   └── *.spec.ts              # Un fichero por función (dominios, avisos, servidores, móvil…)
 ├── playwright.config.ts   # Config Playwright
 ├── .env                   # PLESK_URL, PLESK_API_KEY, PORT, etc.
 ├── README.md
@@ -327,4 +349,4 @@ edf-dashboard/
 
 ### Última actualización
 
-Diciembre 2026 — Seguridad del proxy, CI/Dependabot, subidas de versión mayor (React 19, Vite 8, Tailwind 4, TypeScript 6, React Router 8) y code splitting. Notificaciones en la campana (SSL, servicios, dominios), tests unitarios del servidor y exportación a CSV de dominios y métricas del servidor.
+20 de diciembre de 2026 — Varios servidores, avisos por Telegram y correo con historial, bloqueo por intentos, móvil, logo nuevo, reintentos del despliegue y `PLESK_PUBLIC_URL`.

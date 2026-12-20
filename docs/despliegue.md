@@ -174,6 +174,16 @@ sudo -u edf-dashboard npm run build
 sudo systemctl restart edf-dashboard
 ```
 
+### Copia de seguridad
+
+Todo lo que no está en el repositorio es el `.env` y la carpeta `data/` (histórico de métricas, estado e historial de los avisos y servidores añadidos). Como root:
+
+```sh
+(umask 077; tar -C /opt/edf-dashboard/app -czf /root/edf-dashboard-$(date +%F).tar.gz .env data)
+```
+
+La copia contiene contraseñas: guárdala en un sitio protegido. Los despliegues no tocan ninguno de los dos.
+
 ## 6. Despliegue automático (CD)
 
 Con esto configurado, cada merge a `main` se despliega solo. El workflow `.github/workflows/deploy.yml` espera a que el CI pase en ese commit, entra por SSH con una clave que **solo puede ejecutar `scripts/deploy.sh`** y le pasa el commit. Si el despliegue falla (y vuelve a la versión anterior), la ejecución sale en rojo en *Actions* con el registro completo. Mientras falten los secretos, el workflow termina sin hacer nada y deja un aviso.
