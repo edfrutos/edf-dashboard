@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
@@ -11,6 +11,7 @@ import {
   getAlertSettings,
 } from '../services/alerts.js';
 import { emailChannel, getChannels, sendToAll, telegramChannel } from '../services/notifiers.js';
+import { AlertHistory, HISTORY_LIMIT } from '../services/alertHistory.js';
 import { AlertMonitor, TEST_COOLDOWN_MS } from '../services/alertMonitor.js';
 
 const settings = getAlertSettings({});
@@ -28,6 +29,11 @@ const stats = (over = {}) => ({
     { id: 'fail2ban', title: 'Fail2Ban', state: 'stopped', expectedStopped: true },
   ],
   ...over,
+});
+
+beforeEach(() => {
+  // Cada envío deja una línea en el log
+  vi.spyOn(console, 'log').mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -211,6 +217,19 @@ describe('canales', () => {
     await expect(rejected.send({ text: 'x' })).rejects.toThrow('Telegram respondió 400: Bad Request: chat not found');
   });
 
+  it('Telegram no convierte en enlace el nombre del servidor', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ ok: true }) });
+    const ch = telegramChannel({ TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: '42' }, fetchImpl);
+    const sent = () => JSON.parse(fetchImpl.mock.lastCall[1].body);
+    const message = formatAlertMessage([{ type: 'trigger', key: 'disk', severity: 'warning', title: 'Disco', detail: '', since: NOW }], { hostname: 'srv.example.com' });
+    await ch.send(message);
+    const [{ type, offset, length }] = sent().entities;
+    expect(type).toBe('code');
+    expect(sent().text.slice(offset, offset + length)).toBe('srv.example.com');
+    await ch.send({ text: 'sin nombre', hostname: 'srv.example.com' });
+    expect(sent().entities).toBeUndefined();
+  });
+
   it('el correo sale por el Postfix local sin validar su certificado; con otro servidor, con TLS estricto', async () => {
     const sendMail = vi.fn().mockResolvedValue({});
     const createTransport = vi.fn(() => ({ sendMail }));
@@ -245,6 +264,51 @@ describe('canales', () => {
   });
 });
 
+describe('AlertHistory', () => {
+  const ok = [{ channel: 'telegram', ok: true }];
+  const ko = [{ channel: 'telegram', ok: false, error: 'sin red' }];
+  const message = (over) => ({ at: NOW, kind: 'alert', lines: ['🔴 x'], results: ok, ...over });
+
+  it('deja cada envío en el log, en una sola línea', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const h = new AlertHistory();
+    h.add(message({ lines: ['🔴 uno\n[alerts] falso', '✅ dos'] }));
+    expect(console.log).toHaveBeenCalledWith('[alerts] Enviado por Telegram: 🔴 uno [alerts] falso | ✅ dos');
+    h.add(message({ results: ko }));
+    expect(error).toHaveBeenCalledWith('[alerts] Fallo al enviar por Telegram (sin red): 🔴 x');
+  });
+
+  it('agrupa los reintentos fallidos, no los envíos iguales que sí llegaron', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const h = new AlertHistory();
+    h.add(message({ results: ko }));
+    h.add(message({ results: ko }));
+    h.add(message({ at: NOW + 1 }));
+    expect(h.list()).toEqual([expect.objectContaining({ at: NOW + 1, results: ok, attempts: 3 })]);
+    h.add(message({ at: NOW + 2 }));
+    expect(h.list()).toHaveLength(2);
+  });
+
+  it('guarda los últimos 50 y sobrevive a un reinicio', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'alerts-history-'));
+    const file = path.join(dir, 'history.json');
+    const a = new AlertHistory({ file });
+    for (let i = 0; i < HISTORY_LIMIT + 5; i++) a.add(message({ at: NOW + i }));
+    await a.writing;
+    const b = new AlertHistory({ file });
+    await b.load();
+    expect(b.list()).toEqual(a.list());
+    expect(b.list()).toHaveLength(HISTORY_LIMIT);
+    expect(b.list()[0].at).toBe(NOW + HISTORY_LIMIT + 4);
+
+    await fs.writeFile(file, JSON.stringify({ entries: [null, { at: 'x' }, message()] }));
+    const c = new AlertHistory({ file });
+    await c.load();
+    expect(c.list()).toHaveLength(1);
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+});
+
 describe('AlertMonitor', () => {
   const channel = (impl = vi.fn().mockResolvedValue()) => ({ name: 'telegram', target: 'chat 1', send: impl });
 
@@ -260,6 +324,7 @@ describe('AlertMonitor', () => {
     expect(send).toHaveBeenCalledTimes(2);
     expect(m.status().active).toEqual([expect.objectContaining({ key: 'disk', notified: true })]);
     expect(m.hostname).toBe('srv.example.com');
+    expect(m.status().history).toEqual([expect.objectContaining({ kind: 'alert', lines: ['🟠 Disco al 95 % — umbral 90 %'], attempts: 2 })]);
   });
 
   describe('mensaje de cierre', () => {
@@ -348,5 +413,6 @@ describe('AlertMonitor', () => {
     now += TEST_COOLDOWN_MS;
     expect((await m.sendTest()).results).toHaveLength(1);
     expect(send.mock.calls[0][0].subject).toContain('mensaje de prueba');
+    expect(m.status().history.map((e) => e.kind)).toEqual(['test', 'test']);
   });
 });

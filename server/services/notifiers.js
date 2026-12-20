@@ -17,6 +17,15 @@ function scrub(message, secrets) {
   return out;
 }
 
+/**
+ * Telegram convierte en enlace cualquier texto con forma de dominio, y el nombre del servidor no tiene
+ * por qué abrir nada. Marcado como código no se enlaza. Los offsets van en UTF-16, como los de JS.
+ */
+function plainHostname(text, hostname) {
+  const offset = hostname ? text.indexOf(hostname) : -1;
+  return offset < 0 ? {} : { entities: [{ type: 'code', offset, length: hostname.length }] };
+}
+
 export function telegramChannel(env = process.env, fetchImpl = globalThis.fetch) {
   const token = (env.TELEGRAM_BOT_TOKEN || '').trim();
   const chatId = (env.TELEGRAM_CHAT_ID || '').trim();
@@ -24,18 +33,19 @@ export function telegramChannel(env = process.env, fetchImpl = globalThis.fetch)
   return {
     name: 'telegram',
     target: `chat ${chatId}`,
-    async send({ text }) {
+    async send({ text, hostname }) {
+      const body = text.slice(0, 4000);
       try {
         const res = await fetchImpl(`https://api.telegram.org/bot${token}/sendMessage`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           // Texto plano: sin parse_mode no hay que escapar nada de lo que venga de Plesk
-          body: JSON.stringify({ chat_id: chatId, text: text.slice(0, 4000), disable_web_page_preview: true }),
+          body: JSON.stringify({ chat_id: chatId, text: body, disable_web_page_preview: true, ...plainHostname(body, hostname) }),
           signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
         });
-        const body = await res.json().catch(() => null);
-        if (!res.ok || body?.ok === false) {
-          throw new Error(`Telegram respondió ${res.status}${body?.description ? `: ${body.description}` : ''}`);
+        const reply = await res.json().catch(() => null);
+        if (!res.ok || reply?.ok === false) {
+          throw new Error(`Telegram respondió ${res.status}${reply?.description ? `: ${reply.description}` : ''}`);
         }
       } catch (err) {
         throw new Error(scrub(err.message, [token]));

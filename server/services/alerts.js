@@ -315,7 +315,7 @@ function formatDate(t) {
 /**
  * Un solo mensaje por comprobación con todos los cambios: primero lo nuevo, luego lo que sigue
  * y al final lo resuelto y lo que ya no se vigila.
- * @returns {{ subject: string, text: string }}
+ * @returns {{ subject: string, text: string, lines: string[], hostname: string }} lines: solo los cambios, para el historial
  */
 export function formatAlertMessage(events, { hostname = 'servidor', panelUrl = null, now = Date.now() } = {}) {
   const groups = {
@@ -347,5 +347,5 @@ export function formatAlertMessage(events, { hostname = 'servidor', panelUrl = n
     `Comprobado el ${formatDate(now)}${panelUrl ? `\n${panelUrl}` : ''}`,
   ].join('\n');
 
-  return { subject, text };
+  return { subject, text, lines: sections.flatMap(([, lines]) => lines), hostname };
 }

@@ -239,6 +239,8 @@ El panel puede avisarte aunque nadie lo tenga abierto. Usa los datos que ya cons
 
 - Cada comprobación manda **un solo mensaje** con lo nuevo y lo resuelto. Lo que siga pendiente se recuerda cada `ALERT_REMIND_HOURS` (24; `0` = nunca).
 - Al cerrarse un aviso, el mensaje dice por qué: **✅ Resuelto** si el problema se arregló («nginx vuelve a funcionar») y **🔕 Sin vigilar** si lo has excluido en el `.env` o ya no está en Plesk. Si falta el dato (Plesk no lo devuelve o no se pudo comprobar el certificado), el aviso sigue abierto.
+- **Historial:** Configuración muestra los últimos 50 mensajes (también los que fallaron), guardados en `data/alerts-history.json`. Además, cada envío queda en el registro del sistema: `journalctl -u edf-dashboard | grep alerts`.
+- `ALERT_PANEL_URL` añade al final de cada aviso un enlace a la dirección que le pongas (la del panel o la de Plesk). El nombre del servidor de la primera línea no es un enlace.
 - **Cada despliegue reinicia el servicio**, pero eso no repite avisos: el estado se guarda en `data/alerts-state.json`.
 - Si un aviso no llega por ningún canal, se reintenta en la siguiente comprobación.
 - Servicios, disco, RAM y caídas necesitan `PLESK_USER` y `PLESK_PASSWORD`. Sin ellos, solo se vigilan los certificados.

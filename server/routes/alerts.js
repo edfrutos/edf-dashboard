@@ -3,6 +3,7 @@
  */
 import { Router } from 'express';
 import { AlertMonitor } from '../services/alertMonitor.js';
+import { DEFAULT_ALERTS_HISTORY_FILE } from '../services/alertHistory.js';
 import { DEFAULT_ALERTS_STATE_FILE, getAlertSettings } from '../services/alerts.js';
 import { getChannels } from '../services/notifiers.js';
 import { fetchDashboardDomains } from './domains.js';
@@ -24,13 +25,18 @@ export function setAlertMonitor(m) {
  * Arranca los avisos si hay algún canal configurado. Llamar antes de startMetricsSampler()
  * para no perderse la primera comprobación del servidor.
  */
-export async function startAlerts({ env = process.env, stateFile = DEFAULT_ALERTS_STATE_FILE } = {}) {
+export async function startAlerts({
+  env = process.env,
+  stateFile = DEFAULT_ALERTS_STATE_FILE,
+  historyFile = DEFAULT_ALERTS_HISTORY_FILE,
+} = {}) {
   monitor.stop();
   monitor = new AlertMonitor({
     channels: getChannels(env),
     fetchDomains: fetchDashboardDomains,
     settings: getAlertSettings(env),
     stateFile,
+    historyFile,
   });
   if (!monitor.enabled) {
     console.log('[alerts] Sin TELEGRAM_* ni ALERT_EMAIL_TO: avisos fuera del panel desactivados');

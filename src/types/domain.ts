@@ -167,6 +167,17 @@ export interface AlertSendResult {
   error?: string;
 }
 
+/** Un mensaje que salió (o intentó salir) por los canales */
+export interface SentAlert {
+  at: number;
+  kind: 'alert' | 'test';
+  /** Cambios que contaba, uno por línea y con su icono */
+  lines: string[];
+  results: AlertSendResult[];
+  /** Intentos seguidos del mismo mensaje cuando no llegaba por ningún canal */
+  attempts: number;
+}
+
 export interface AlertsStatus {
   enabled: boolean;
   channels: AlertChannel[];
@@ -174,6 +185,7 @@ export interface AlertsStatus {
   /** false si falta la XML API: solo se vigilan los certificados */
   serverChecks: boolean;
   lastSslCheckAt: number | null;
-  lastSent: { at: number; results: AlertSendResult[] } | null;
+  /** Últimos 50 mensajes, del más reciente al más antiguo. Falta en respuestas guardadas por versiones anteriores */
+  history?: SentAlert[];
   active: ActiveAlert[];
 }

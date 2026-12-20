@@ -14,7 +14,7 @@ const base: AlertsStatus = {
   settings: { diskPercent: 90, ramPercent: 95, sslDays: 14, remindHours: 24 },
   serverChecks: true,
   lastSslCheckAt: null,
-  lastSent: null,
+  history: [],
   active: [],
 };
 
@@ -53,11 +53,11 @@ describe('AlertsCard', () => {
     expect(screen.queryByRole('button', { name: 'Enviar mensaje de prueba' })).not.toBeInTheDocument();
   });
 
-  it('activos: muestra canales, qué vigila, avisos pendientes y el último envío', async () => {
+  it('activos: muestra canales, qué vigila, avisos pendientes y los mensajes enviados', async () => {
     mockFetch({
       ...base,
       active: [{ key: 'service:web', severity: 'critical', title: 'Servicio detenido: Web', detail: 'detenido', since: Date.now(), notified: false }],
-      lastSent: { at: Date.now(), results: [{ channel: 'email', ok: false, error: 'Connection refused' }] },
+      history: [{ at: Date.now(), kind: 'alert', lines: ['🔴 Servicio detenido: nginx — detenido'], results: [{ channel: 'email', ok: false, error: 'Connection refused' }], attempts: 3 }],
     });
     renderCard();
     expect(await screen.findByText('yo@example.com')).toBeInTheDocument();
@@ -65,7 +65,32 @@ describe('AlertsCard', () => {
     expect(screen.getByText(/cada 24 h/)).toBeInTheDocument();
     expect(screen.getByText('Servicio detenido: Web')).toBeInTheDocument();
     expect(screen.getByText(/pendiente de confirmar o de enviar/)).toBeInTheDocument();
-    expect(screen.getByText(/Correo: falló \(Connection refused\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Correo: falló \(Connection refused\) · 3 intentos/)).toBeInTheDocument();
+    expect(screen.getByText('🔴 Servicio detenido: nginx — detenido')).toBeInTheDocument();
+  });
+
+  it('historial: enseña los 5 últimos y despliega el resto', async () => {
+    const history = Array.from({ length: 8 }, (_, i) => ({
+      at: Date.now() - i * 60_000,
+      kind: 'alert' as const,
+      lines: [`aviso ${i + 1}`],
+      results: [{ channel: 'email' as const, ok: true }],
+      attempts: 1,
+    }));
+    mockFetch({ ...base, history });
+    renderCard();
+    expect(await screen.findByText('aviso 5')).toBeInTheDocument();
+    expect(screen.queryByText('aviso 6')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ver los 8' }));
+    expect(screen.getByText('aviso 8')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ver menos' }));
+    expect(screen.queryByText('aviso 8')).not.toBeInTheDocument();
+  });
+
+  it('una respuesta guardada por una versión anterior, sin historial, no rompe la tarjeta', async () => {
+    mockFetch({ ...base, history: undefined });
+    renderCard();
+    expect(await screen.findByText('Todavía no se ha enviado ninguno.')).toBeInTheDocument();
   });
 
   it('sin XML API avisa de que solo vigila los certificados', async () => {
