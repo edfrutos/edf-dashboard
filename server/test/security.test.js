@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { BLOCK_MS, LoginThrottle, MAX_FAILURES, MAX_TRACKED, WINDOW_MS, clientIp } from '../loginThrottle.js';
 import { basicAuth, resolveListenConfig } from '../security.js';
 
 const ENV_KEYS = ['DASHBOARD_USER', 'DASHBOARD_PASSWORD', 'HOST', 'TLS_CERT_FILE', 'TLS_KEY_FILE'];
@@ -11,7 +12,7 @@ function basic(user, password) {
 }
 
 /** Ejecuta el middleware con una petición mínima y devuelve si dejó pasar y qué respondió. */
-function run(middleware, { path: reqPath = '/api/domains', authorization } = {}) {
+function run(middleware, { path: reqPath = '/api/domains', authorization, ip = '127.0.0.1', forwardedFor } = {}) {
   const res = {
     statusCode: 200,
     headers: {},
@@ -21,7 +22,8 @@ function run(middleware, { path: reqPath = '/api/domains', authorization } = {})
     json(body) { this.body = body; return this; },
   };
   const next = vi.fn();
-  middleware({ path: reqPath, headers: authorization ? { authorization } : {} }, res, next);
+  const headers = { ...(authorization && { authorization }), ...(forwardedFor && { 'x-forwarded-for': forwardedFor }) };
+  middleware({ path: reqPath, headers, socket: { remoteAddress: ip } }, res, next);
   return { passed: next.mock.calls.length === 1, res };
 }
 
@@ -69,9 +71,84 @@ describe('basicAuth', () => {
       expect(res.headers['WWW-Authenticate']).toMatch(/^Basic realm=/);
     });
 
+    describe('bloqueo por intentos fallidos', () => {
+      let now;
+      let auth;
+      const good = basic('admin', 'se:cre:ta');
+      const guess = (n, forwardedFor = '203.0.113.7') => run(auth, { authorization: basic('admin', `mala${n}`), forwardedFor }).res.statusCode;
+      const statuses = (count, ...args) => Array.from({ length: count }, (_, i) => guess(i, ...args));
+      beforeEach(() => {
+        now = 1_000_000;
+        auth = basicAuth({ throttle: new LoginThrottle({ now: () => now }) });
+      });
+
+      it('bloquea la IP, también con la contraseña buena, y la libera al pasar el plazo', () => {
+        expect(statuses(MAX_FAILURES)).toEqual([...Array(MAX_FAILURES - 1).fill(401), 429]);
+        const blocked = run(auth, { authorization: good, forwardedFor: '203.0.113.7' });
+        expect(blocked.passed).toBe(false);
+        expect(blocked.res.statusCode).toBe(429);
+        expect(blocked.res.headers['Retry-After']).toBe(String(BLOCK_MS / 1000));
+        expect(blocked.res.body.message).toContain('15 min');
+        // El resto del mundo y la comprobación de salud siguen entrando
+        expect(run(auth, { authorization: good, forwardedFor: '198.51.100.1' }).passed).toBe(true);
+        expect(run(auth, { path: '/api/health', forwardedFor: '203.0.113.7' }).passed).toBe(true);
+        now += BLOCK_MS;
+        expect(run(auth, { authorization: good, forwardedFor: '203.0.113.7' }).passed).toBe(true);
+      });
+
+      it('no cuenta las peticiones sin contraseña ni la misma repetida', () => {
+        for (let i = 0; i < MAX_FAILURES * 3; i++) {
+          expect(run(auth, { forwardedFor: '203.0.113.7' }).res.statusCode).toBe(401);
+          expect(guess('antigua')).toBe(401);
+        }
+        expect(run(auth, { authorization: good, forwardedFor: '203.0.113.7' }).passed).toBe(true);
+      });
+
+      it('los fallos caducan', () => {
+        statuses(MAX_FAILURES - 1);
+        now += WINDOW_MS;
+        expect(guess('x')).toBe(401);
+      });
+
+      it('falsificar X-Forwarded-For no lo esquiva: cuenta la IP que añade nginx', () => {
+        const codes = Array.from({ length: MAX_FAILURES }, (_, i) => guess(i, `10.0.0.${i}, 203.0.113.7`));
+        expect(codes.at(-1)).toBe(429);
+      });
+    });
+
     it('/api/health es público', () => {
       expect(run(basicAuth(), { path: '/api/health' }).passed).toBe(true);
     });
+  });
+});
+
+describe('clientIp', () => {
+  const ip = (remoteAddress, forwarded) => clientIp({ socket: { remoteAddress }, headers: forwarded ? { 'x-forwarded-for': forwarded } : {} });
+
+  it.each([
+    ['conexión directa: la cabecera se ignora', '203.0.113.7', '1.2.3.4', '203.0.113.7'],
+    ['detrás de nginx', '127.0.0.1', '203.0.113.7', '203.0.113.7'],
+    ['IPv4 sobre IPv6', '::ffff:127.0.0.1', '::ffff:203.0.113.7', '203.0.113.7'],
+    ['varios proxys locales', '::1', '1.2.3.4, 203.0.113.7, 127.0.0.1', '203.0.113.7'],
+    ['túnel SSH, sin cabecera', '127.0.0.1', undefined, '127.0.0.1'],
+    ['cabecera que no es una IP', '127.0.0.1', '1.2.3.4, basura\n[auth] falso', '127.0.0.1'],
+  ])('%s', (_, peer, forwarded, expected) => {
+    expect(ip(peer, forwarded)).toBe(expected);
+  });
+});
+
+describe('LoginThrottle', () => {
+  it('en IPv6 cuenta por red /64', () => {
+    const t = new LoginThrottle();
+    for (let i = 0; i < MAX_FAILURES; i++) t.fail(`2001:db8:0:1::${i}`, `x${i}`);
+    expect(t.blockedFor('2001:db8:0:1:aaaa:bbbb:cccc:dddd')).toBeGreaterThan(0);
+    expect(t.blockedFor('2001:db8:0:2::1')).toBe(0);
+  });
+
+  it('recuerda un número limitado de IP', () => {
+    const t = new LoginThrottle();
+    for (let i = 0; i < MAX_TRACKED + 10; i++) t.fail(`10.${i >> 16}.${(i >> 8) & 255}.${i & 255}`, 'x');
+    expect(t.entries.size).toBe(MAX_TRACKED);
   });
 });
 

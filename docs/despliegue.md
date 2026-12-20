@@ -144,6 +144,8 @@ Para el certificado: `sudo certbot --nginx -d panel.ejemplo.es`. Certbot lo renu
 
 > **En un servidor con Plesk**, no edites la configuración de nginx a mano: Plesk la regenera. Crea el subdominio en Plesk, activa Let's Encrypt desde **SSL/TLS** y añade el bloque `location / { … }` de arriba en **Configuración de Apache y nginx → Directivas adicionales de nginx** (*Apache & nginx Settings → Additional nginx directives*). Si Plesk se queja de que `location /` ya existe, desactiva el modo proxy (*Proxy mode*) en esa misma pantalla.
 
+**Bloqueo por intentos fallidos.** Tras 10 contraseñas distintas incorrectas desde una misma IP en 15 minutos, el panel la bloquea otros 15 (respuesta `429`), aunque después acierte. Repetir la misma contraseña no cuenta. Queda en el registro (`journalctl -u edf-dashboard | grep auth`), y reiniciar el servicio borra los bloqueos. Necesita la línea `X-Forwarded-For` de arriba: sin ella, el panel ve todas las visitas como `127.0.0.1` y un atacante bloquearía a todos. No frena un ataque repartido entre muchas IP, así que la contraseña debe ser larga igualmente.
+
 ## 5. Actualizar
 
 `scripts/deploy.sh` hace todo el proceso y, si la versión nueva no arranca, vuelve a la anterior:
