@@ -176,6 +176,8 @@ sudo systemctl restart edf-dashboard
 
 Con esto configurado, cada merge a `main` se despliega solo. El workflow `.github/workflows/deploy.yml` espera a que el CI pase en ese commit, entra por SSH con una clave que **solo puede ejecutar `scripts/deploy.sh`** y le pasa el commit. Si el despliegue falla (y vuelve a la versión anterior), la ejecución sale en rojo en *Actions* con el registro completo. Mientras falten los secretos, el workflow termina sin hacer nada y deja un aviso.
 
+Si SSH no llega a conectar, se reintenta hasta dos veces más desde otra máquina de GitHub (`deploy-attempt.yml`). Cualquier otro fallo no se reintenta. Si ocurre a menudo, busca en el cortafuegos del servidor (Imunify360, Fail2Ban) conexiones rechazadas al puerto 22.
+
 En el servidor (como root):
 
 ```sh
