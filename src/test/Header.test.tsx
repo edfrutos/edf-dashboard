@@ -102,8 +102,7 @@ describe('Header', () => {
   it('el menú de cuenta navega a perfil y configuración, y cierra sesión', async () => {
     const user = userEvent.setup();
     renderHeader('/servidor');
-    // Botones del encabezado: actualizar y cuenta (la campana está simulada)
-    const account = () => screen.getByRole('banner').querySelectorAll('button')[1];
+    const account = () => screen.getByRole('button', { name: 'Mi cuenta' });
 
     await user.click(account());
     await user.click(await screen.findByRole('menuitem', { name: 'Perfil' }));

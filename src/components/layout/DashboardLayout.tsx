@@ -17,10 +17,10 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         Saltar al contenido principal
       </a>
       <Sidebar />
-      <div className="ml-64">
+      <div className="lg:ml-64">
         <Header />
         <OfflineBanner />
-        <main id="main-content" className="p-6" tabIndex={-1}>
+        <main id="main-content" className="p-4 sm:p-6" tabIndex={-1}>
           {children}
         </main>
       </div>
