@@ -2,7 +2,8 @@
  * Acceso al proxy: autenticación HTTP Basic, dirección de escucha y TLS.
  *
  * - DASHBOARD_USER + DASHBOARD_PASSWORD: si están definidas, todas las rutas
- *   (API y frontend) exigen esas credenciales, salvo /api/health.
+ *   (API y frontend) exigen esas credenciales, salvo /api/health. Varias contraseñas
+ *   incorrectas seguidas bloquean la IP un rato (loginThrottle.js).
  * - HOST: interfaz de escucha. Por defecto 127.0.0.1 (solo este equipo).
  * - Fuera de loopback (HOST=0.0.0.0, una IP de LAN…) son obligatorias las
  *   credenciales Y TLS (TLS_CERT_FILE + TLS_KEY_FILE): Basic por HTTP en claro
@@ -13,6 +14,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import http from 'http';
 import https from 'https';
+import { LoginThrottle, clientIp } from './loginThrottle.js';
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
 const PUBLIC_PATHS = new Set(['/api/health']);
@@ -84,12 +86,22 @@ export function listen(app, { port, host, tls }, onListening) {
 }
 
 /** Middleware de autenticación HTTP Basic. Sin credenciales configuradas no hace nada. */
-export function basicAuth() {
+export function basicAuth({ throttle = new LoginThrottle() } = {}) {
   const credentials = getCredentials();
   if (!credentials) return (_req, _res, next) => next();
 
+  const tooMany = (res, ms) => {
+    const message = `Demasiados intentos fallidos. Prueba de nuevo en ${Math.ceil(ms / 60_000)} min.`;
+    res.set('Retry-After', String(Math.ceil(ms / 1000)));
+    res.status(429).json({ error: 'Too many requests', message });
+  };
+
   return (req, res, next) => {
     if (PUBLIC_PATHS.has(req.path)) return next();
+
+    const ip = clientIp(req);
+    const blocked = throttle.blockedFor(ip);
+    if (blocked > 0) return tooMany(res, blocked);
 
     const header = req.headers.authorization || '';
     const [scheme, encoded] = header.split(' ');
@@ -103,6 +115,8 @@ export function basicAuth() {
         const userOk = safeEqual(user, credentials.user);
         const passwordOk = safeEqual(password, credentials.password);
         if (userOk && passwordOk) return next();
+        const ms = throttle.fail(ip, decoded);
+        if (ms > 0) return tooMany(res, ms);
       }
     }
 
