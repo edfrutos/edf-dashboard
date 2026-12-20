@@ -36,7 +36,7 @@ export default defineConfig({
       registerType: "prompt",
       // El panel lleva autenticación Basic: sin credenciales el navegador no podría leer el manifiesto
       useCredentials: true,
-      includeAssets: ["favicon.ico", "apple-touch-icon.png", "icon.svg"],
+      includeAssets: ["favicon.ico", "favicon-96x96.png", "apple-touch-icon.png", "logo.png"],
       manifest: {
         name: "EDF Dashboard",
         short_name: "EDF Dashboard",
