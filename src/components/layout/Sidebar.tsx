@@ -62,16 +62,23 @@ export function SidebarContent() {
   return (
     <div className="flex h-full flex-col">
       {/* Logo + SSH */}
-      <div className="flex h-16 items-center gap-3 px-6 border-b border-sidebar-border">
+      <div className="flex h-16 items-center gap-3 border-b border-sidebar-border px-4">
+        <img src="/logo.png" alt="" width={36} height={36} className="h-9 w-9 shrink-0 object-contain" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold text-sidebar-foreground">EDF Dashboard</p>
+          <p className="text-xs text-muted-foreground">Panel de Control</p>
+        </div>
         <Dialog>
           <DialogTrigger asChild>
-            <button
-              type="button"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary hover:bg-primary/90 transition-colors cursor-pointer"
+            {/* En el menú móvil deja sitio al botón de cerrar */}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="mr-6 h-9 w-9 shrink-0 text-muted-foreground hover:text-foreground lg:mr-0"
               title="Conectar por SSH"
             >
-              <Terminal className="h-5 w-5 text-primary-foreground" />
-            </button>
+              <Terminal className="h-5 w-5" />
+            </Button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-md bg-card border-border">
             <DialogHeader>
@@ -100,10 +107,6 @@ export function SidebarContent() {
             </p>
           </DialogContent>
         </Dialog>
-        <div className="min-w-0 flex-1">
-          <h1 className="font-semibold text-sidebar-foreground truncate">PleskAdmin</h1>
-          <p className="text-xs text-muted-foreground">Panel de Control</p>
-        </div>
       </div>
 
       {/* Add Domain Button */}

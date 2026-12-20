@@ -299,6 +299,7 @@ edf-dashboard/
 | 2026-12-15 | Dominios inactivos en la campana, con `PLESK_DOMAINS_EXPECTED_INACTIVE` para excluir los que lo están a propósito |
 | 2026-12-17 | Tests de componentes de `DomainCard`, `Header` y las páginas `Dominios` y `SSL` (28 tests nuevos) |
 | 2026-12-17 | Histórico de CPU, RAM y disco: muestreador en el backend (`server/services/metricsHistory.js`), `/api/server/history` y gráficas en `/servidor` con Recharts |
+| 2026-12-20 | Logo nuevo (servidor en 3D) en la pestaña, la app instalada y el menú, que ahora dice «EDF Dashboard» |
 | 2026-12-20 | Bloqueo temporal de la IP tras 10 contraseñas incorrectas (`server/loginThrottle.js`) |
 | 2026-12-20 | Panel utilizable en móvil y tableta: por debajo de 1024 px el menú lateral se abre con un botón (`MobileNav`) en vez de ocupar 256 px fijos |
 | 2026-12-20 | Avisos: historial de los últimos 50 mensajes en Configuración y cada envío en el log; el nombre del servidor ya no sale como enlace en Telegram |
