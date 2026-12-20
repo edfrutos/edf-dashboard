@@ -62,6 +62,7 @@ Primera vez con Playwright: `npx playwright install` (descarga navegadores).
 
 ```env
 PLESK_URL=https://tu-servidor.plesk.page:8443
+PLESK_PUBLIC_URL=https://tu-servidor.plesk.page:8443  # Enlaces a Plesk y SSH en el navegador, si PLESK_URL es localhost
 PLESK_API_KEY=tu-api-key-aqui
 PLESK_USER=admin                  # Para estadísticas vía XML API
 PLESK_PASSWORD=tu-password        # Para estadísticas vía XML API

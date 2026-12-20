@@ -363,6 +363,17 @@ describe('GET /api/config', () => {
     });
   });
 
+  it.each(['https://127.0.0.1:8443', 'https://localhost:8443', 'https://[::1]:8443'])(
+    'con Plesk en la propia máquina (%s) da la dirección pública, nunca la interna',
+    async (url) => {
+      vi.stubEnv('PLESK_URL', url);
+      vi.stubEnv('PLESK_PUBLIC_URL', '');
+      expect((await get('/config')).body).toEqual({ pleskPanelBase: null, sshHost: null });
+      vi.stubEnv('PLESK_PUBLIC_URL', 'https://panel.ejemplo.es:8443/');
+      expect((await get('/config')).body).toEqual({ pleskPanelBase: 'https://panel.ejemplo.es:8443', sshHost: 'panel.ejemplo.es' });
+    },
+  );
+
   it('sin PLESK_URL no expone nada', async () => {
     vi.stubEnv('PLESK_URL', '');
     expect((await get('/config')).body).toEqual({ pleskPanelBase: null, sshHost: null });

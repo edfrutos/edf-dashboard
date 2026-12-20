@@ -305,6 +305,7 @@ edf-dashboard/
 | 2026-12-20 | Avisos: historial de los últimos 50 mensajes en Configuración y cada envío en el log; el nombre del servidor ya no sale como enlace en Telegram |
 | 2026-12-20 | Varios servidores Plesk: se añaden en Configuración, con selector en el menú, e histórico y avisos de cada uno (`server/services/servers.js`) |
 | 2026-12-20 | Despliegue: hasta dos reintentos desde otra máquina si SSH no llega a conectar (`deploy-attempt.yml`) |
+| 2026-12-20 | `PLESK_PUBLIC_URL`: los enlaces a Plesk y el comando SSH ya no usan `localhost` cuando el panel está en el propio servidor |
 | 2026-12-19 | Avisos: el mensaje de cierre distingue lo resuelto (✅) de lo que ya no se vigila (🔕), y un dato que falta ya no cierra el aviso |
 | 2026-12-19 | Avisos por correo y Telegram (servicios, disco/RAM, SSL, Plesk caído) con antirrepetición y mensaje de prueba. Corregido `networkMode: 'always'`, que no había llegado a `App.tsx` con la PWA |
 | 2026-12-18 | Panel principal personalizable: widgets visibles, orden y ancho, guardados en el navegador |
