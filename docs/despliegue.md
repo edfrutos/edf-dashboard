@@ -360,6 +360,8 @@ WP Toolkit tiene su propio escáner, pero no lo ofrece ni por su línea de coman
 
 El servidor tiene que poder conectar con `www.wordfence.com` por HTTPS. Si una instalación no se puede leer (base de datos caída, WordPress roto), la tarjeta lo dice y sus avisos se quedan como estaban.
 
+**Corregir lo que salga:** los plugins de pago (WP Rocket, ARMember…) no se actualizan desde wordpress.org. Para actualizar uno en todas las webs a la vez con su ZIP, usa `scripts/wp-plugin-update.sh` ([guía](actualizar-plugins.md)).
+
 ## Instalar como app (PWA)
 
 El panel se puede instalar como una app: en Chrome o Edge, con el icono de instalar de la barra de direcciones; en Safari (iPhone/iPad), con *Compartir → Añadir a pantalla de inicio*. Solo funciona por **HTTPS** (las opciones A y B lo cumplen) o en `localhost`.
