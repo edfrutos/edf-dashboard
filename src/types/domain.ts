@@ -222,3 +222,58 @@ export interface PleskServerInput {
   /** Guardar aunque la prueba de conexión falle */
   force?: boolean;
 }
+
+/** Gravedad CVSS de Wordfence; null si el fallo no tiene puntuación */
+export type VulnRating = 'Critical' | 'High' | 'Medium' | 'Low' | 'None';
+
+export interface WordPressVuln {
+  id: string;
+  title: string;
+  rating: VulnRating | null;
+  score: number | null;
+  cve: string | null;
+  /** Ficha en Wordfence Intelligence */
+  link: string | null;
+  published: string | null;
+}
+
+/** Un plugin, tema o el propio WordPress con fallos conocidos en la versión instalada */
+export interface WordPressVulnerableItem {
+  type: 'core' | 'plugin' | 'theme';
+  slug: string;
+  name: string;
+  version: string;
+  /** De WP-CLI: active, inactive, active-network… */
+  status: string | null;
+  /** Versión que corrige todos sus fallos; null si alguno no tiene corrección */
+  fixedIn: string | null;
+  unpatched: boolean;
+  vulns: WordPressVuln[];
+}
+
+export interface WordPressSite {
+  /** Id de la instalación en WP Toolkit */
+  id: number;
+  url: string;
+  host: string;
+  name: string;
+  version: string | null;
+  /** false si WP Toolkit no pudo leer sus plugins (error) */
+  ok: boolean;
+  error?: string;
+  /** Programas revisados (WordPress, plugins y temas) */
+  checked: number;
+  items: WordPressVulnerableItem[];
+}
+
+export interface WordPressStatus {
+  /** false sin WORDFENCE_API_KEY */
+  configured: boolean;
+  scanning: boolean;
+  lastScanAt: number | null;
+  nextScanAt: number | null;
+  /** Última comprobación fallida, si es posterior a la última correcta */
+  error: { at: number; message: string } | null;
+  /** null hasta la primera comprobación correcta */
+  sites: WordPressSite[] | null;
+}

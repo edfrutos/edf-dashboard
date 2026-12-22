@@ -26,7 +26,7 @@ export class PleskApiError extends Error {
   }
 }
 
-async function pleskFetch(path, server) {
+async function pleskFetch(path, server, { method = 'GET', data, timeout } = {}) {
   if (!server.url || !server.apiKey) {
     throw new Error('PLESK_URL and PLESK_API_KEY must be set in environment');
   }
@@ -35,8 +35,10 @@ async function pleskFetch(path, server) {
   try {
     const response = await axios({
       ...connectionOptions(server),
+      ...(timeout && { timeout }),
       url,
-      method: 'GET',
+      method,
+      ...(data !== undefined && { data }),
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
@@ -68,6 +70,16 @@ function toArray(data) {
   if (data?.domains) return data.domains;
   if (data?.clients) return data.clients;
   return [];
+}
+
+/**
+ * Ejecuta una utilidad de línea de comandos de Plesk por la API REST (POST /api/v2/cli/<comando>/call).
+ * Los parámetros van siempre fijados por el backend: nunca llegan del navegador.
+ * @returns {Promise<{ code: number, stdout: string, stderr: string }>}
+ */
+export async function runPleskCli(server, command, params, { timeout } = {}) {
+  const data = await pleskFetch(`/api/v2/cli/${encodeURIComponent(command)}/call`, server, { method: 'POST', data: { params }, timeout });
+  return { code: Number(data?.code ?? -1), stdout: String(data?.stdout ?? ''), stderr: String(data?.stderr ?? '') };
 }
 
 export async function getDomains(server = primaryServer()) {

@@ -176,7 +176,7 @@ sudo systemctl restart edf-dashboard
 
 ### Copia de seguridad
 
-Todo lo que no está en el repositorio es el `.env` y la carpeta `data/` (histórico de métricas, estado e historial de los avisos y servidores añadidos). Como root:
+Todo lo que no está en el repositorio es el `.env` y la carpeta `data/` (histórico de métricas, estado e historial de los avisos, servidores añadidos y última revisión de WordPress). Como root:
 
 ```sh
 (umask 077; tar -C /opt/edf-dashboard/app -czf /root/edf-dashboard-$(date +%F).tar.gz .env data)
@@ -252,6 +252,7 @@ El panel puede avisarte aunque nadie lo tenga abierto. Usa los datos que ya cons
 | Disco o RAM altos | Uso ≥ `ALERT_DISK_PERCENT` (90 %) o ≥ `ALERT_RAM_PERCENT` (95 %); se da por resuelto 5 puntos por debajo | aviso (crítico desde el 98 %) |
 | SSL | Vencido, no confiable o que vence en ≤ `ALERT_SSL_DAYS` (14) días. Se comprueba cada 6 h; no cuenta los dominios de `PLESK_DOMAINS_EXPECTED_INACTIVE` | crítico o aviso |
 | Plesk no responde | Tres comprobaciones fallidas seguidas (15 min) | crítico |
+| WordPress vulnerable | Un plugin, tema o WordPress con un fallo conocido de gravedad crítica o alta. Se comprueba cada 12 h; necesita `WORDFENCE_API_KEY` (§9) | crítico o aviso |
 
 - Cada comprobación manda **un solo mensaje** con lo nuevo y lo resuelto. Lo que siga pendiente se recuerda cada `ALERT_REMIND_HOURS` (24; `0` = nunca).
 - Al cerrarse un aviso, el mensaje dice por qué: **✅ Resuelto** si el problema se arregló («nginx vuelve a funcionar») y **🔕 Sin vigilar** si lo has excluido en el `.env` o ya no está en Plesk. Si falta el dato (Plesk no lo devuelve o no se pudo comprobar el certificado), el aviso sigue abierto.
@@ -327,6 +328,37 @@ Antes de guardar se prueba la conexión. Si falla, revisa que el cortafuegos de 
 - **Credenciales:** se guardan en `data/servers.json` con permisos `600`, sin cifrar, igual que las del `.env`. La web nunca las vuelve a mostrar. Trata ese fichero, y sus copias de seguridad, como el `.env`.
 - **Avisos:** cada servidor tiene los suyos, por los mismos canales y con los mismos umbrales. El mensaje dice de cuál es.
 - **Registros (`LOG_FILES`):** solo los del servidor donde está instalado el panel, porque se leen del disco.
+- **WordPress (§9):** se revisan las instalaciones de WP Toolkit de cada servidor, con la misma clave de Wordfence.
+
+## 9. Vulnerabilidades de WordPress
+
+La tarjeta **Vulnerabilidades de WordPress** de `/servidor` lista los plugins, temas y versiones de WordPress que tienen fallos conocidos, con la versión que los corrige. Los de gravedad **crítica o alta** se avisan también por Telegram y correo (§7), una vez, y otra cuando se resuelven.
+
+Cómo funciona:
+
+1. **Inventario:** el panel pide a WP Toolkit, por la API REST de Plesk y con la misma `PLESK_API_KEY`, la lista de instalaciones y, de cada una, sus plugins y temas con WP-CLI (`plugin list` y `theme list`, sin ejecutar su código). También cuenta los desactivados: sus ficheros siguen en el servidor.
+2. **Base de fallos:** descarga entera la base pública de [Wordfence Intelligence](https://www.wordfence.com/threat-intel/) y la compara en el propio servidor. A Wordfence no le llega qué webs ni qué plugins tienes.
+3. Lo hace **cada 12 h** (la primera, 10 minutos después de arrancar) y con el botón **Comprobar ahora**. El último resultado se guarda en `data/wordpress.json`.
+
+WP Toolkit tiene su propio escáner, pero no lo ofrece ni por su línea de comandos ni por su API, así que el panel no puede leerlo.
+
+**Activarlo:**
+
+1. Crea una cuenta gratuita en wordfence.com y, en [Account → Integrations](https://www.wordfence.com/account/integrations), genera una clave para el *Vulnerability Data Feed*. Solo se muestra una vez.
+2. Añádela al `.env` y reinicia:
+
+   ```env
+   WORDFENCE_API_KEY=…
+   ```
+
+   ```bash
+   sudo systemctl restart edf-dashboard
+   journalctl -u edf-dashboard | grep wordpress   # «Vulnerabilidades de WordPress: se comprueban cada 12 h»
+   ```
+
+3. En `/servidor`, pulsa **Comprobar ahora**. Tarda un poco: WP-CLI arranca cada WordPress.
+
+El servidor tiene que poder conectar con `www.wordfence.com` por HTTPS. Si una instalación no se puede leer (base de datos caída, WordPress roto), la tarjeta lo dice y sus avisos se quedan como estaban.
 
 ## Instalar como app (PWA)
 

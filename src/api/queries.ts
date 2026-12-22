@@ -189,3 +189,27 @@ export function useSendTestAlert() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['alerts'] }),
   });
 }
+
+/** Vulnerabilidades de los WordPress del servidor elegido (sin datos de ejemplo). Mientras comprueba, pregunta cada 15 s (no toca Plesk: solo lee el último resultado). */
+export function useWordPressStatus() {
+  const serverId = useServerId();
+  const forceMock = useForceMockData();
+  return useQuery({
+    queryKey: ['wordpress', serverId],
+    queryFn: () => api.getWordPress(serverId),
+    staleTime: 60 * 1000,
+    refetchInterval: (query) => (forceMock ? false : query.state.data?.scanning ? 15 * 1000 : REFRESH_INTERVAL),
+    enabled: !forceMock,
+    retry: 1,
+  });
+}
+
+export function useScanWordPress() {
+  const serverId = useServerId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.scanWordPress(serverId),
+    onSuccess: ({ status }) => queryClient.setQueryData(['wordpress', serverId], status),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['wordpress', serverId] }),
+  });
+}

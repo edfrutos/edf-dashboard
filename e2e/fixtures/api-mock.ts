@@ -94,6 +94,15 @@ export const mockAlertsDisabled = {
   active: [],
 };
 
+export const mockWordPressDisabled = {
+  configured: false,
+  scanning: false,
+  lastScanAt: null,
+  nextScanAt: null,
+  error: null,
+  sites: null,
+};
+
 /** Intercepta /api/* y devuelve respuestas mock. Llamar en beforeEach. */
 export async function setupApiMock(page: Page) {
   await page.route('**/api/domains**', (route) =>
@@ -110,6 +119,9 @@ export async function setupApiMock(page: Page) {
     const range = new URL(route.request().url()).searchParams.get('range') === '7d' ? '7d' : '24h';
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockServerHistory(range)) });
   });
+  await page.route('**/api/server/wordpress**', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockWordPressDisabled) })
+  );
   await page.route('**/api/server/activity**', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockServerActivity()) })
   );

@@ -2,7 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import { appRouter } from './routes/app.js';
-import { startMetricsSampler } from './routes/server.js';
+import { startMetricsSampler, startWordPressScanner } from './routes/server.js';
 import { startExtraServers } from './routes/servers.js';
 import { basicAuth, listen, resolveListenConfig } from './security.js';
 
@@ -38,6 +38,7 @@ const server = listen(app, { port: PORT, host: HOST, tls: TLS }, (scheme) => {
 
 // Histórico de CPU, RAM y disco (Plesk no lo guarda)
 startMetricsSampler()
+  .then(() => startWordPressScanner())
   .then(() => startExtraServers())
   .catch((err) => console.error('[servers] No se pudieron arrancar los servidores añadidos:', err.message));
 

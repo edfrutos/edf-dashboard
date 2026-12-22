@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import { getServerInfo } from '../services/plesk.js';
 import { getActionLog, getServerStatistics } from '../services/pleskXml.js';
-import { PRIMARY_ID, hasXmlApi, primaryServer, serverRegistry } from '../services/servers.js';
+import { PRIMARY_ID, hasXmlApi, primaryServer, requireOwnHeader, serverRegistry } from '../services/servers.js';
 import { DEFAULT_LINES, MAX_LINES, getLogSources, tailFile } from '../services/logFiles.js';
 import { DEFAULT_HISTORY_FILE, HISTORY_RANGES, MetricsSampler } from '../services/metricsHistory.js';
+import { DEFAULT_WORDPRESS_FILE, VulnFeed, WordPressScanner, fetchInventory } from '../services/wordpress.js';
 
 export const serverRouter = Router();
 
@@ -69,19 +70,29 @@ export const xmlApiConfigured = () => hasXmlApi(primaryServer());
 
 const emptyActivity = () => ({ at: 0, events: null, pending: null });
 
-/** Lo que se recuerda de cada servidor: su muestreador y la última consulta del Registro de acciones */
-const runtimes = new Map([[PRIMARY_ID, { sampler: metricsSampler, activity: emptyActivity() }]]);
+/** Base de vulnerabilidades de Wordfence, compartida por todos los servidores (se descarga una vez) */
+export const wordpressFeed = new VulnFeed();
+
+const extraServer = (id) => {
+  const server = serverRegistry.get(id);
+  if (!server) throw new Error('El servidor ya no está en el panel');
+  return server;
+};
+
+/** Del servidor principal. Solo en memoria hasta que el punto de entrada llama a startWordPressScanner() */
+export const wordpressScanner = new WordPressScanner({ fetchInventory: () => fetchInventory(primaryServer()), feed: wordpressFeed });
+
+/**
+ * Lo que se recuerda de cada servidor: su muestreador, la última consulta del Registro de acciones y
+ * el escáner de vulnerabilidades de sus WordPress
+ */
+const runtimes = new Map([[PRIMARY_ID, { sampler: metricsSampler, activity: emptyActivity(), wordpress: wordpressScanner }]]);
 
 export function runtimeFor({ id }) {
   if (!runtimes.has(id)) {
-    const sampler = new MetricsSampler({
-      fetchStats: async () => {
-        const server = serverRegistry.get(id);
-        if (!server) throw new Error('El servidor ya no está en el panel');
-        return fetchStats(server);
-      },
-    });
-    runtimes.set(id, { sampler, activity: emptyActivity() });
+    const sampler = new MetricsSampler({ fetchStats: async () => fetchStats(extraServer(id)) });
+    const wordpress = new WordPressScanner({ fetchInventory: async () => fetchInventory(extraServer(id)), feed: wordpressFeed });
+    runtimes.set(id, { sampler, activity: emptyActivity(), wordpress });
   }
   return runtimes.get(id);
 }
@@ -91,12 +102,14 @@ export async function dropRuntime(id) {
   const runtime = runtimes.get(id);
   if (!runtime || id === PRIMARY_ID) return;
   runtimes.delete(id);
-  const { sampler } = runtime;
+  const { sampler, wordpress } = runtime;
   sampler.stop();
+  wordpress.stop();
+  wordpress.file = null;
   const { inflight } = sampler;
   // Una consulta a medias no debe escribir después de que se borre o se recargue el fichero
   sampler.file = null;
-  await sampler.writing;
+  await Promise.all([sampler.writing, wordpress.writing]);
   inflight?.catch(() => {});
 }
 
@@ -109,6 +122,13 @@ export async function startMetricsSampler(file = DEFAULT_HISTORY_FILE) {
   metricsSampler.file = file;
   await metricsSampler.start();
   console.log(`[metrics] Histórico de métricas en ${file}`);
+}
+
+/** Comprueba cada 12 h los WordPress del servidor principal, si hay WORDFENCE_API_KEY */
+export async function startWordPressScanner(file = DEFAULT_WORDPRESS_FILE) {
+  wordpressScanner.file = file;
+  if (await wordpressScanner.start()) console.log('[wordpress] Vulnerabilidades de WordPress: se comprueban cada 12 h');
+  else console.log('[wordpress] Sin WORDFENCE_API_KEY: no se comprueban las vulnerabilidades de WordPress');
 }
 
 /** Una consulta de menos de 1 min se reutiliza (varios navegadores, o el navegador justo tras el muestreo) */
@@ -205,4 +225,23 @@ serverRouter.get('/logs/:id', async (req, res) => {
   const result = await tailFile(source.path, lines);
   if (!result.available) console.warn(`[logs] ${source.path}: ${result.message}`);
   res.json({ ...source, ...result });
+});
+
+/** Vulnerabilidades conocidas en los WordPress del servidor (última comprobación) */
+serverRouter.get('/wordpress', (req, res) => {
+  res.json(runtimeFor(req.plesk).wordpress.status());
+});
+
+/** Comprobar ahora. Responde enseguida: el resultado se consulta después con GET /wordpress */
+serverRouter.post('/wordpress/scan', requireOwnHeader, (req, res) => {
+  const scanner = runtimeFor(req.plesk).wordpress;
+  if (!scanner.configured) {
+    return res.status(409).json({ error: 'Not configured', message: 'Falta WORDFENCE_API_KEY en el .env del panel' });
+  }
+  const { started, retryInMs } = scanner.requestScan();
+  if (retryInMs) {
+    res.set('Retry-After', String(Math.ceil(retryInMs / 1000)));
+    return res.status(429).json({ error: 'Too many requests', message: `Espera ${Math.ceil(retryInMs / 1000)} s antes de otra comprobación` });
+  }
+  res.status(202).json({ started, status: scanner.status() });
 });

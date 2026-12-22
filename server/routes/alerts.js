@@ -7,7 +7,7 @@ import { DEFAULT_ALERTS_HISTORY_FILE } from '../services/alertHistory.js';
 import { DEFAULT_ALERTS_STATE_FILE, getAlertSettings } from '../services/alerts.js';
 import { getChannels } from '../services/notifiers.js';
 import { fetchDashboardDomains } from './domains.js';
-import { metricsSampler, xmlApiConfigured } from './server.js';
+import { metricsSampler, wordpressScanner, xmlApiConfigured } from './server.js';
 import { hasXmlApi, requireOwnHeader, serverRegistry } from '../services/servers.js';
 
 export const alertsRouter = Router();
@@ -20,7 +20,7 @@ let monitor = new AlertMonitor({ channels: [], fetchDomains: fetchDashboardDomai
 /** Monitores de los servidores añadidos, por id. Comparten canales e historial con el principal. */
 const extraMonitors = new Map();
 
-export async function startServerAlerts(server, sampler, stateFile = null) {
+export async function startServerAlerts(server, sampler, stateFile = null, wordpress = null) {
   if (!monitor.enabled) return;
   const { id } = server;
   const extra = new AlertMonitor({
@@ -33,7 +33,7 @@ export async function startServerAlerts(server, sampler, stateFile = null) {
   // Hasta la primera consulta no se sabe el hostname: mejor el nombre que le puso el usuario
   extra.hostname = server.name;
   extraMonitors.set(id, extra);
-  await extra.start({ sampler, serverChecks: hasXmlApi(server) });
+  await extra.start({ sampler, serverChecks: hasXmlApi(server), wordpress });
 }
 
 export async function stopServerAlerts(id) {
@@ -72,7 +72,7 @@ export async function startAlerts({
     return monitor;
   }
   const serverChecks = xmlApiConfigured();
-  await monitor.start({ sampler: metricsSampler, serverChecks });
+  await monitor.start({ sampler: metricsSampler, serverChecks, wordpress: wordpressScanner });
   console.log(
     `[alerts] Avisos por ${monitor.channels.map((c) => CHANNEL_LABEL[c.name] ?? c.name).join(' y ')}` +
       (serverChecks ? '' : ' (solo certificados: sin PLESK_USER/PLESK_PASSWORD no hay datos del servidor)'),
