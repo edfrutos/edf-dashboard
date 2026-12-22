@@ -103,6 +103,17 @@ export const mockWordPressDisabled = {
   sites: null,
 };
 
+/** Plugins de WordPress sin leer todavía */
+export const mockPluginsEmpty = {
+  inventoryAt: null,
+  refreshing: false,
+  refreshError: null,
+  sites: 0,
+  uploadProblem: null,
+  maxZipBytes: 100 * 1024 * 1024,
+  job: null,
+};
+
 /** Intercepta /api/* y devuelve respuestas mock. Llamar en beforeEach. */
 export async function setupApiMock(page: Page) {
   await page.route('**/api/domains**', (route) =>
@@ -121,6 +132,9 @@ export async function setupApiMock(page: Page) {
   });
   await page.route('**/api/server/wordpress**', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockWordPressDisabled) })
+  );
+  await page.route('**/api/server/wordpress/plugins**', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockPluginsEmpty) })
   );
   await page.route('**/api/server/activity**', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockServerActivity()) })

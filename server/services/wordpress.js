@@ -233,7 +233,7 @@ async function* downloadFeed(apiKey) {
 /** Timeout de cada llamada: WP-CLI arranca WordPress en cada una */
 const CLI_TIMEOUT_MS = 2 * MINUTE_MS;
 
-async function wpToolkit(server, args) {
+export async function wpToolkit(server, args) {
   const { code, stdout, stderr } = await runPleskCli(server, 'extension', ['--call', 'wp-toolkit', ...args], { timeout: CLI_TIMEOUT_MS });
   if (code !== 0) {
     const message = String(stderr || stdout || '').trim().split('\n').slice(-1)[0];
@@ -301,6 +301,27 @@ const wpCliList = async (server, siteId, what) =>
     ]),
   );
 
+/** WordPress, plugins y temas de una instalación (lanza si WP-CLI falla) */
+export async function fetchSiteSoftware(server, site) {
+  const software = [];
+  if (site.version) software.push({ type: 'core', slug: 'wordpress', name: 'WordPress', version: site.version, status: 'active' });
+  for (const what of ['plugin', 'theme']) {
+    for (const p of await wpCliList(server, site.id, what)) {
+      software.push({ type: what, slug: p.name, name: p.title || p.name, version: p.version || null, status: p.status || null });
+    }
+  }
+  return software;
+}
+
+/** Una instalación con su software, o con el error si no se pudo leer */
+export async function inspectSite(server, site) {
+  try {
+    return { ...site, ok: true, software: await fetchSiteSoftware(server, site) };
+  } catch (err) {
+    return { ...site, ok: false, error: err.message, software: [] };
+  }
+}
+
 /**
  * Inventario de un servidor: cada instalación con su WordPress, plugins y temas. Si una instalación
  * falla, se marca con su error y se sigue con las demás.
@@ -308,20 +329,7 @@ const wpCliList = async (server, siteId, what) =>
 export async function fetchInventory(server) {
   const sites = parseInstallations(await wpToolkit(server, ['--list']));
   const result = [];
-  for (const site of sites) {
-    const software = [];
-    if (site.version) software.push({ type: 'core', slug: 'wordpress', name: 'WordPress', version: site.version, status: 'active' });
-    try {
-      for (const what of ['plugin', 'theme']) {
-        for (const p of await wpCliList(server, site.id, what)) {
-          software.push({ type: what, slug: p.name, name: p.title || p.name, version: p.version || null, status: p.status || null });
-        }
-      }
-      result.push({ ...site, ok: true, software });
-    } catch (err) {
-      result.push({ ...site, ok: false, error: err.message, software: [] });
-    }
-  }
+  for (const site of sites) result.push(await inspectSite(server, site));
   return result;
 }
 

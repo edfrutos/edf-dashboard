@@ -81,6 +81,19 @@ export const api = {
   getWordPress: (server: string) => fetchApi<import('@/types/domain').WordPressStatus>(forServer('/server/wordpress', server)),
   scanWordPress: (server: string) =>
     fetchApi<{ started: boolean; status: import('@/types/domain').WordPressStatus }>(forServer('/server/wordpress/scan', server), change('POST')),
+  getPlugins: (server: string) => fetchApi<import('@/types/domain').PluginsStatus>(forServer('/server/wordpress/plugins', server)),
+  searchPlugins: (server: string, q: string) =>
+    fetchApi<import('@/types/domain').PluginSearchResult>(forServer(`/server/wordpress/plugins/search?q=${encodeURIComponent(q)}`, server)),
+  refreshPlugins: (server: string) => fetchApi<{ refreshing: boolean }>(forServer('/server/wordpress/plugins/refresh', server), change('POST')),
+  /** Sube el ZIP tal cual (sin multipart); el nombre va en una cabecera */
+  uploadPlugin: (server: string, file: File) =>
+    fetchApi<import('@/types/domain').PluginUpload>(forServer('/server/wordpress/plugins/upload', server), {
+      method: 'POST',
+      headers: { 'X-EDF-Request': '1', 'Content-Type': 'application/zip', 'X-File-Name': encodeURIComponent(file.name) },
+      body: file,
+    }),
+  updatePlugin: (server: string, body: import('@/types/domain').PluginUpdateRequest) =>
+    fetchApi<import('@/types/domain').PluginJob>(forServer('/server/wordpress/plugins/update', server), change('POST', body)),
   getUser: (server: string) => fetchApi<AdminUser>(forServer('/user', server)),
   getClients: (server: string) => fetchApi<PleskClient[]>(forServer('/clients', server)),
   getAlerts: () => fetchApi<import('@/types/domain').AlertsStatus>(`/alerts`),

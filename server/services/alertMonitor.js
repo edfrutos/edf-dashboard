@@ -89,6 +89,23 @@ export class AlertMonitor {
     if (results.some((r) => r.ok)) this.tracker.markSent(events);
   }
 
+  /**
+   * Aviso de algo hecho desde el panel (p. ej. instalar un plugin): si alguien entrara en el panel y lo
+   * usara, te enterarías. Sin canales no hace nada.
+   */
+  async sendNotice(title, lines) {
+    if (!this.enabled) return null;
+    const all = [title, ...lines];
+    const results = await sendToAll(this.channels, {
+      subject: `[EDF Dashboard] ${this.hostname}: ${title}`,
+      hostname: this.hostname,
+      lines: all,
+      text: [`EDF Dashboard · ${this.hostname}`, '', `${title}:`, ...lines].join('\n'),
+    });
+    this.history.add({ at: this.now(), kind: 'alert', host: this.hostname, lines: all, results });
+    return results;
+  }
+
   /** @returns {Promise<{ results?: Array, retryInMs?: number }>} */
   async sendTest() {
     const wait = this.lastTestAt + TEST_COOLDOWN_MS - this.now();

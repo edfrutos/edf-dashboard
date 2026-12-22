@@ -20,6 +20,7 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 | **Avisos** | Campana en el panel, y mensajes por Telegram y correo aunque nadie lo tenga abierto |
 | **Varios servidores** | Otros Plesk añadidos desde Configuración, con selector en el menú |
 | **Vulnerabilidades de WordPress** | Plugins, temas y WordPress de WP Toolkit cruzados con Wordfence Intelligence; avisos de lo crítico y alto |
+| **Plugins de WordPress** | Buscar en qué webs está un plugin y actualizarlo en todas con un ZIP subido desde el navegador (solo el servidor del panel) |
 | **App instalable (PWA)** | Con los últimos datos guardados sin conexión; adaptada a móvil |
 | **Panel personalizable** | Widgets visibles, orden y ancho, por navegador |
 | **Tema oscuro** | Interfaz con tema oscuro y componentes shadcn/ui |
@@ -57,6 +58,7 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
   - `GET /api/server/logs` y `/logs/:id?lines=1-1000` — Ficheros de `LOG_FILES` y su final
   - `GET /api/alerts` y `POST /api/alerts/test` — Estado de los avisos y mensaje de prueba
   - `GET /api/server/wordpress` y `POST /api/server/wordpress/scan` — Vulnerabilidades de WordPress y «Comprobar ahora»
+  - `GET /api/server/wordpress/plugins[/search?q=]` y `POST …/plugins/{refresh,upload,update}` — Plugins: buscar, actualizar la lista, subir un ZIP y actualizar
   - `GET|POST /api/servers`, `PUT|DELETE /api/servers/:id` — Servidores añadidos (nunca devuelve credenciales)
   - Las rutas de dominios, servidor, configuración, usuario, clientes y prueba aceptan `?server=<id>`; sin él, el principal
   - Las que cambian algo exigen la cabecera `X-EDF-Request: 1` (CSRF)
@@ -330,6 +332,7 @@ edf-dashboard/
 | 2026-12-20 | Varios servidores Plesk: se añaden en Configuración, con selector en el menú, e histórico y avisos de cada uno (`server/services/servers.js`) |
 | 2026-12-20 | Despliegue: hasta dos reintentos desde otra máquina si SSH no llega a conectar (`deploy-attempt.yml`) |
 | 2026-12-20 | `PLESK_PUBLIC_URL`: los enlaces a Plesk y el comando SSH ya no usan `localhost` cuando el panel está en el propio servidor |
+| 2026-12-22 | Tarjeta **Plugins de WordPress**: lo mismo que el script desde el panel, con subida del ZIP, confirmación escribiendo el slug y aviso por Telegram y correo (`server/services/wpPlugins.js`) |
 | 2026-12-22 | `scripts/wp-plugin-update.sh`: busca un plugin en todas las webs de WP Toolkit y lo actualiza con un ZIP ([guía](docs/actualizar-plugins.md)) |
 | 2026-12-22 | Vulnerabilidades de WordPress: inventario de WP Toolkit cruzado con Wordfence Intelligence cada 12 h, tarjeta en `/servidor` y avisos de lo crítico y alto (`server/services/wordpress.js`) |
 | 2026-12-19 | Avisos: el mensaje de cierre distingue lo resuelto (✅) de lo que ya no se vigila (🔕), y un dato que falta ya no cierra el aviso |
@@ -353,4 +356,4 @@ edf-dashboard/
 
 ### Última actualización
 
-22 de diciembre de 2026 — Vulnerabilidades de WordPress (WP Toolkit + Wordfence). Antes: varios servidores, avisos por Telegram y correo con historial, bloqueo por intentos, móvil, logo nuevo, reintentos del despliegue y `PLESK_PUBLIC_URL`.
+22 de diciembre de 2026 — Plugins de WordPress: buscar y actualizar con un ZIP desde el panel. Antes: vulnerabilidades de WordPress (WP Toolkit + Wordfence). Antes: varios servidores, avisos por Telegram y correo con historial, bloqueo por intentos, móvil, logo nuevo, reintentos del despliegue y `PLESK_PUBLIC_URL`.

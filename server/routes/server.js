@@ -1,10 +1,12 @@
-import { Router } from 'express';
+import { Router, json } from 'express';
 import { getServerInfo } from '../services/plesk.js';
 import { getActionLog, getServerStatistics } from '../services/pleskXml.js';
-import { PRIMARY_ID, hasXmlApi, primaryServer, requireOwnHeader, serverRegistry } from '../services/servers.js';
+import { PRIMARY_ID, hasXmlApi, isLoopback, primaryServer, requireOwnHeader, serverRegistry } from '../services/servers.js';
 import { DEFAULT_LINES, MAX_LINES, getLogSources, tailFile } from '../services/logFiles.js';
 import { DEFAULT_HISTORY_FILE, HISTORY_RANGES, MetricsSampler } from '../services/metricsHistory.js';
 import { DEFAULT_WORDPRESS_FILE, VulnFeed, WordPressScanner, fetchInventory } from '../services/wordpress.js';
+import { PluginError, PluginManager } from '../services/wpPlugins.js';
+import { notifyAction } from './alerts.js';
 
 export const serverRouter = Router();
 
@@ -79,20 +81,58 @@ const extraServer = (id) => {
   return server;
 };
 
-/** Del servidor principal. Solo en memoria hasta que el punto de entrada llama a startWordPressScanner() */
-export const wordpressScanner = new WordPressScanner({ fetchInventory: () => fetchInventory(primaryServer()), feed: wordpressFeed });
+const STATE_ICON = { ok: '✅', warning: '⚠️', error: '❌' };
 
 /**
- * Lo que se recuerda de cada servidor: su muestreador, la última consulta del Registro de acciones y
- * el escáner de vulnerabilidades de sus WordPress
+ * Escáner de vulnerabilidades y gestor de plugins de un servidor. Comparten la lista de plugins: la revisión
+ * la deja en el gestor (para buscar sin esperar) y una actualización pide una revisión nueva al terminar.
  */
-const runtimes = new Map([[PRIMARY_ID, { sampler: metricsSampler, activity: emptyActivity(), wordpress: wordpressScanner }]]);
+function wordpressFor(id, getServer, local) {
+  const plugins = new PluginManager({ getServer, local, fetchAll: () => fetchInventory(getServer()) });
+  const wordpress = new WordPressScanner({
+    fetchInventory: async () => {
+      const sites = await fetchInventory(getServer());
+      plugins.setInventory(sites);
+      return sites;
+    },
+    feed: wordpressFeed,
+  });
+  plugins.onJobDone = async (job) => {
+    const done = job.sites.filter((s) => s.state !== 'error').length;
+    await notifyAction(id, `Plugin ${job.slug} actualizado desde el panel en ${done} de ${job.sites.length} webs`, [
+      `ZIP: ${job.zipName}`,
+      ...job.sites.map((s) => `${STATE_ICON[s.state] ?? '•'} ${s.host}: ${s.before ?? '?'} → ${s.after ?? '?'}${s.statusAfter ? ` (${s.statusAfter})` : ''}${s.message ? ` — ${s.message}` : ''}`),
+    ]);
+    if (wordpress.configured) await wordpress.scan();
+  };
+  return { wordpress, plugins };
+}
+
+/** ¿Está el Plesk principal en este mismo equipo? Solo entonces WP-CLI ve el /tmp del panel */
+function primaryIsLocal() {
+  try {
+    return isLoopback(new URL(primaryServer().url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+const primaryWordPress = wordpressFor(PRIMARY_ID, () => primaryServer(), primaryIsLocal);
+
+/** Del servidor principal. Solo en memoria hasta que el punto de entrada llama a startWordPressScanner() */
+export const wordpressScanner = primaryWordPress.wordpress;
+
+/**
+ * Lo que se recuerda de cada servidor: su muestreador, la última consulta del Registro de acciones, el
+ * escáner de vulnerabilidades de sus WordPress y el gestor de sus plugins
+ */
+const runtimes = new Map([[PRIMARY_ID, { sampler: metricsSampler, activity: emptyActivity(), ...primaryWordPress }]]);
 
 export function runtimeFor({ id }) {
   if (!runtimes.has(id)) {
     const sampler = new MetricsSampler({ fetchStats: async () => fetchStats(extraServer(id)) });
-    const wordpress = new WordPressScanner({ fetchInventory: async () => fetchInventory(extraServer(id)), feed: wordpressFeed });
-    runtimes.set(id, { sampler, activity: emptyActivity(), wordpress });
+    // Un ZIP solo se puede subir al servidor donde está el panel: los añadidos son siempre remotos
+    runtimes.set(id, { sampler, activity: emptyActivity(), ...wordpressFor(id, () => extraServer(id), false) });
   }
   return runtimes.get(id);
 }
@@ -102,14 +142,15 @@ export async function dropRuntime(id) {
   const runtime = runtimes.get(id);
   if (!runtime || id === PRIMARY_ID) return;
   runtimes.delete(id);
-  const { sampler, wordpress } = runtime;
+  const { sampler, wordpress, plugins } = runtime;
   sampler.stop();
   wordpress.stop();
   wordpress.file = null;
+  plugins.file = null;
   const { inflight } = sampler;
   // Una consulta a medias no debe escribir después de que se borre o se recargue el fichero
   sampler.file = null;
-  await Promise.all([sampler.writing, wordpress.writing]);
+  await Promise.all([sampler.writing, wordpress.writing, plugins.writing]);
   inflight?.catch(() => {});
 }
 
@@ -127,6 +168,10 @@ export async function startMetricsSampler(file = DEFAULT_HISTORY_FILE) {
 /** Comprueba cada 12 h los WordPress del servidor principal, si hay WORDFENCE_API_KEY */
 export async function startWordPressScanner(file = DEFAULT_WORDPRESS_FILE) {
   wordpressScanner.file = file;
+  // La lista de plugins, al lado: data/wordpress-inventory.json
+  primaryWordPress.plugins.file = file.replace(/\.json$/, '-inventory.json');
+  await primaryWordPress.plugins.load();
+  await primaryWordPress.plugins.purgeUploads();
   if (await wordpressScanner.start()) console.log('[wordpress] Vulnerabilidades de WordPress: se comprueban cada 12 h');
   else console.log('[wordpress] Sin WORDFENCE_API_KEY: no se comprueban las vulnerabilidades de WordPress');
 }
@@ -244,4 +289,57 @@ serverRouter.post('/wordpress/scan', requireOwnHeader, (req, res) => {
     return res.status(429).json({ error: 'Too many requests', message: `Espera ${Math.ceil(retryInMs / 1000)} s antes de otra comprobación` });
   }
   res.status(202).json({ started, status: scanner.status() });
+});
+
+/* ---------- Plugins: buscar en qué webs está uno y actualizarlo con un ZIP ---------- */
+
+function sendPluginError(res, err) {
+  if (err instanceof PluginError) return res.status(err.status).json({ error: 'Plugin', message: err.message });
+  console.error('[plugins]', err);
+  return res.status(500).json({ error: 'Internal', message: err.message });
+}
+
+/** Estado: cuándo se leyó la lista, si se puede subir un ZIP y la última actualización */
+serverRouter.get('/wordpress/plugins', async (req, res) => {
+  res.json(await runtimeFor(req.plesk).plugins.status());
+});
+
+/** ?q=texto → plugins cuyo slug o nombre lo contienen, con las webs donde están */
+serverRouter.get('/wordpress/plugins/search', (req, res) => {
+  const q = String(req.query.q ?? '').slice(0, 100);
+  res.json(runtimeFor(req.plesk).plugins.search(q));
+});
+
+/** Vuelve a leer los plugins de todas las webs. Responde enseguida; se sigue con GET /wordpress/plugins */
+serverRouter.post('/wordpress/plugins/refresh', requireOwnHeader, (req, res) => {
+  const plugins = runtimeFor(req.plesk).plugins;
+  plugins.refresh();
+  res.status(202).json({ refreshing: true });
+});
+
+/**
+ * Sube un ZIP (cuerpo en bruto, Content-Type application/zip u octet-stream; nombre en X-File-Name).
+ * Se guarda en /tmp hasta que se use o caduque (1 h).
+ */
+serverRouter.post('/wordpress/plugins/upload', requireOwnHeader, async (req, res) => {
+  if (req.is('application/json')) return res.status(415).json({ error: 'Plugin', message: 'Envía el ZIP tal cual, no en JSON' });
+  try {
+    const name = decodeURIComponent(req.get('X-File-Name') || 'plugin.zip');
+    res.status(201).json(await runtimeFor(req.plesk).plugins.receiveUpload(req, name));
+  } catch (err) {
+    // Si se corta antes de leer todo el cuerpo, que el navegador reciba la respuesta y no se quede esperando
+    if (!req.complete) res.set('Connection', 'close');
+    sendPluginError(res, err);
+  }
+});
+
+/** Arranca la actualización: { uploadId, slug, siteIds, activate: 'all'|'keep', confirm: slug } */
+serverRouter.post('/wordpress/plugins/update', requireOwnHeader, json({ limit: '10kb' }), (req, res) => {
+  try {
+    const job = runtimeFor(req.plesk).plugins.startUpdate(req.body ?? {});
+    console.log(`[plugins] Actualización de ${job.slug} pedida desde ${req.ip} en ${job.sites.length} webs`);
+    res.status(202).json(job);
+  } catch (err) {
+    sendPluginError(res, err);
+  }
 });
