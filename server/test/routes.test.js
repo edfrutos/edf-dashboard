@@ -18,6 +18,7 @@ vi.mock('../services/plesk.js', async (importOriginal) => ({
   getServerIps: vi.fn(),
   getClients: vi.fn(),
   getAdminUser: vi.fn(),
+  runPleskCli: vi.fn(),
 }));
 vi.mock('../services/sslCertificate.js', () => ({
   getCertificatesForDomains: vi.fn(),
@@ -408,5 +409,35 @@ describe('/api/alerts', () => {
     expect(again.status).toBe(429);
     expect(again.headers.get('retry-after')).toBe('30');
     expect((await get('/alerts')).status).toBe(200);
+  });
+});
+
+describe('/api/server/wordpress', () => {
+  it('sin WORDFENCE_API_KEY indica que no está configurado y no comprueba nada', async () => {
+    vi.stubEnv('WORDFENCE_API_KEY', '');
+    const { status, body } = await get('/server/wordpress');
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ configured: false, scanning: false, lastScanAt: null, sites: null });
+    const post = (headers = { 'X-EDF-Request': '1' }) => fetch(`${baseUrl}/server/wordpress/scan`, { method: 'POST', headers });
+    expect((await post({})).status).toBe(403);
+    expect((await post()).status).toBe(409);
+  });
+
+  it('con clave, «Comprobar ahora» arranca una comprobación y limita las pulsaciones', async () => {
+    vi.stubEnv('WORDFENCE_API_KEY', 'CLAVE');
+    const { runPleskCli } = await import('../services/plesk.js');
+    runPleskCli.mockResolvedValue({ code: 1, stdout: '', stderr: 'WP Toolkit no está instalado' });
+    const post = () => fetch(`${baseUrl}/server/wordpress/scan`, { method: 'POST', headers: { 'X-EDF-Request': '1' } });
+    const first = await post();
+    expect(first.status).toBe(202);
+    expect(await first.json()).toMatchObject({ started: true });
+    const { wordpressScanner } = await import('../routes/server.js');
+    await wordpressScanner.inflight;
+    wordpressScanner.stop();
+    const { body } = await get('/server/wordpress');
+    expect(body).toMatchObject({ configured: true, error: { message: 'WP Toolkit: WP Toolkit no está instalado' } });
+    const again = await post();
+    expect(again.status).toBe(429);
+    expect(Number(again.headers.get('retry-after'))).toBeGreaterThan(0);
   });
 });

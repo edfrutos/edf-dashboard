@@ -27,9 +27,11 @@ let dataDir = null;
 const dataFile = (kind, id) => (dataDir ? path.join(dataDir, `${kind}-${id}.json`) : null);
 
 async function startServer(server) {
-  const { sampler } = runtimeFor(server);
+  const { sampler, wordpress } = runtimeFor(server);
   // Los avisos primero, para no perderse la primera comprobación
-  await startServerAlerts(server, sampler, dataFile('alerts-state', server.id));
+  await startServerAlerts(server, sampler, dataFile('alerts-state', server.id), wordpress);
+  wordpress.file = dataFile('wordpress', server.id);
+  await wordpress.start();
   if (!hasXmlApi(server)) return;
   sampler.file = dataFile('metrics-history', server.id);
   await sampler.start();

@@ -25,6 +25,7 @@ export const CONFIRMATIONS = {
   disk: 1,
   ram: 1,
   ssl: 1,
+  wp: 1,
 };
 
 /** Puntos por debajo del umbral a los que tiene que bajar el uso para darse por resuelto (evita avisos en bucle) */
@@ -184,6 +185,67 @@ export function evaluateSsl(domains, settings, now = Date.now()) {
     }
   }
   return { scope: ['ssl'], conditions, closings, keep };
+}
+
+const RATING_NAMES = { Critical: 'crítica', High: 'alta' };
+const TYPE_NAMES = { core: 'WordPress', plugin: 'plugin', theme: 'tema' };
+
+/** Prefijo de las claves de una instalación de WordPress: wp:<id de WP Toolkit>:<tipo>:<slug> */
+const wpPrefix = (siteId) => `wp:${siteId}:`;
+
+/**
+ * Condiciones de vulnerabilidades en WordPress (services/wordpress.js): una por programa con algún
+ * fallo de gravedad crítica o alta. Una instalación que no se pudo revisar deja sus avisos como estaban.
+ * @param {{ sites: Array }} result resultado de WordPressScanner (solo los correctos)
+ * @param {Array<{ key: string, title: string }>} active avisos activos (tracker.list())
+ */
+export function evaluateWordPress(result, active = []) {
+  const conditions = [];
+  const closings = {};
+  const keep = [];
+  const sites = new Map();
+  for (const site of Array.isArray(result?.sites) ? result.sites : []) {
+    if (!Number.isFinite(site?.id)) continue;
+    sites.set(site.id, site);
+    if (!site.ok) {
+      keep.push(...active.filter((a) => a.key.startsWith(wpPrefix(site.id))).map((a) => a.key));
+      continue;
+    }
+    for (const item of Array.isArray(site.items) ? site.items : []) {
+      const serious = item.vulns.filter((v) => RATING_NAMES[v.rating]);
+      if (serious.length === 0) continue;
+      const [worst] = serious;
+      const others = serious.length - 1;
+      const what = item.type === 'core' ? `WordPress ${item.version}` : `${item.name} ${item.version}`;
+      const fix = item.unpatched
+        ? 'sin versión corregida: desactívalo y bórralo'
+        : item.type === 'core'
+          ? `actualiza WordPress a ${item.fixedIn}`
+          : `actualiza a ${item.fixedIn}`;
+      conditions.push({
+        key: `${wpPrefix(site.id)}${item.type}:${item.slug}`,
+        severity: serious.some((v) => v.rating === 'Critical') ? 'critical' : 'warning',
+        title: `Vulnerable en ${site.host}: ${what}`,
+        detail: [
+          `${TYPE_NAMES[item.type] ?? item.type}${item.status === 'inactive' ? ' desactivado' : ''}`,
+          `${worst.title} (${RATING_NAMES[worst.rating]}${worst.score !== null ? ` ${String(worst.score).replace('.', ',')}` : ''})`,
+          ...(others > 0 ? [`y ${others} ${others === 1 ? 'fallo grave más' : 'fallos graves más'}`] : []),
+          fix,
+        ].join(' · '),
+      });
+    }
+  }
+  const present = new Set([...conditions.map((c) => c.key), ...keep]);
+  for (const a of active) {
+    if (!a.key.startsWith('wp:') || present.has(a.key)) continue;
+    const site = sites.get(Number(a.key.split(':')[1]));
+    // El título del aviso era «Vulnerable en <web>: <programa> <versión>»
+    const what = a.title.replace(/^Vulnerable en /, '');
+    closings[a.key] = site
+      ? recovered(`Ya no es vulnerable: ${what}`, 'actualizado o eliminado')
+      : unwatched(`Ya no se vigila: ${what}`, 'la instalación ya no aparece en WP Toolkit');
+  }
+  return { scope: ['wp'], conditions, closings, keep };
 }
 
 /**

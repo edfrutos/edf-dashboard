@@ -3,7 +3,7 @@
  * certificados cada pocas horas, decide qué contar (AlertTracker) y lo envía por los canales.
  */
 import os from 'os';
-import { AlertTracker, evaluateServer, evaluateSsl, formatAlertMessage, getAlertSettings } from './alerts.js';
+import { AlertTracker, evaluateServer, evaluateSsl, evaluateWordPress, formatAlertMessage, getAlertSettings } from './alerts.js';
 import { AlertHistory } from './alertHistory.js';
 import { sendToAll } from './notifiers.js';
 
@@ -33,6 +33,7 @@ export class AlertMonitor {
     this.tracker = new AlertTracker({ file: stateFile, now, remindMs: settings.remindHours * HOUR_MS });
     this.hostname = os.hostname();
     this.serverChecks = false;
+    this.wordpressChecks = false;
     this.lastSslCheckAt = null;
     this.history = history ?? new AlertHistory({ file: historyFile });
     this.ownsHistory = !history;
@@ -56,6 +57,12 @@ export class AlertMonitor {
     return this.serial(() =>
       this.dispatch(this.tracker.update(evaluateServer(result, this.settings, (key) => this.tracker.has(key)))),
     );
+  }
+
+  /** Resultado de WordPressScanner: si la comprobación falló no se sabe nada nuevo y todo sigue como estaba */
+  handleWordPressResult(result) {
+    if (!result?.ok) return Promise.resolve();
+    return this.serial(() => this.dispatch(this.tracker.update(evaluateWordPress(result, this.tracker.list()))));
   }
 
   checkSsl() {
@@ -107,6 +114,7 @@ export class AlertMonitor {
         remindHours: this.settings.remindHours,
       },
       serverChecks: this.serverChecks,
+      wordpressChecks: this.wordpressChecks,
       lastSslCheckAt: this.lastSslCheckAt,
       history: this.history.list(),
       active: this.tracker.list(),
@@ -114,14 +122,19 @@ export class AlertMonitor {
   }
 
   /**
-   * Arranca las comprobaciones: el servidor con cada muestreo (si el muestreador funciona) y los
-   * certificados cada SSL_CHECK_INTERVAL_MS.
+   * Arranca las comprobaciones: el servidor con cada muestreo (si el muestreador funciona), los
+   * certificados cada SSL_CHECK_INTERVAL_MS y los WordPress con cada comprobación de su escáner.
    */
-  async start({ sampler = null, serverChecks = false } = {}) {
+  async start({ sampler = null, serverChecks = false, wordpress = null } = {}) {
     await Promise.all([this.tracker.load(), this.ownsHistory && this.history.load()]);
+    this.unsubscribers = [];
     if (sampler && serverChecks) {
-      this.unsubscribe = sampler.onTick((result) => this.handleServerResult(result));
+      this.unsubscribers.push(sampler.onTick((result) => this.handleServerResult(result)));
       this.serverChecks = true;
+    }
+    if (wordpress?.configured) {
+      this.unsubscribers.push(wordpress.onScan((result) => this.handleWordPressResult(result)));
+      this.wordpressChecks = true;
     }
     const first = setTimeout(() => this.checkSsl(), SSL_FIRST_CHECK_MS);
     const every = setInterval(() => this.checkSsl(), SSL_CHECK_INTERVAL_MS);
@@ -130,7 +143,8 @@ export class AlertMonitor {
   }
 
   stop() {
-    this.unsubscribe?.();
+    for (const unsubscribe of this.unsubscribers ?? []) unsubscribe();
+    this.unsubscribers = [];
     for (const t of this.timers) clearTimeout(t);
     this.timers = [];
   }

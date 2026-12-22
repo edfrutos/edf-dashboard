@@ -78,6 +78,9 @@ export const api = {
   getLogTail: (server: string, id: string, lines: number) =>
     fetchApi<import('@/types/domain').LogTail>(forServer(`/server/logs/${encodeURIComponent(id)}?lines=${lines}`, server)),
   getConfig: (server: string) => fetchApi<AppConfig>(forServer('/config', server)),
+  getWordPress: (server: string) => fetchApi<import('@/types/domain').WordPressStatus>(forServer('/server/wordpress', server)),
+  scanWordPress: (server: string) =>
+    fetchApi<{ started: boolean; status: import('@/types/domain').WordPressStatus }>(forServer('/server/wordpress/scan', server), change('POST')),
   getUser: (server: string) => fetchApi<AdminUser>(forServer('/user', server)),
   getClients: (server: string) => fetchApi<PleskClient[]>(forServer('/clients', server)),
   getAlerts: () => fetchApi<import('@/types/domain').AlertsStatus>(`/alerts`),
