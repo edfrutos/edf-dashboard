@@ -23,6 +23,7 @@ npm run test:e2e     # Tests E2E con Playwright (arranca el servidor solo si no 
 npm run test:e2e:ui  # Tests E2E con interfaz visual de Playwright
 npm run test:e2e:pwa # PWA contra la build de producción con auth Basic (service worker, manifiesto, sin conexión)
 scripts/deploy.sh    # En el servidor: actualiza a origin/main, construye, reinicia y vuelve atrás si falla
+scripts/wp-plugin-update.sh  # En el servidor, como root: busca un plugin en todas las webs de WP Toolkit y lo actualiza con un ZIP (docs/actualizar-plugins.md)
 ```
 
 Primera vez con Playwright: `npx playwright install` (descarga navegadores).

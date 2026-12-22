@@ -330,6 +330,7 @@ edf-dashboard/
 | 2026-12-20 | Varios servidores Plesk: se añaden en Configuración, con selector en el menú, e histórico y avisos de cada uno (`server/services/servers.js`) |
 | 2026-12-20 | Despliegue: hasta dos reintentos desde otra máquina si SSH no llega a conectar (`deploy-attempt.yml`) |
 | 2026-12-20 | `PLESK_PUBLIC_URL`: los enlaces a Plesk y el comando SSH ya no usan `localhost` cuando el panel está en el propio servidor |
+| 2026-12-22 | `scripts/wp-plugin-update.sh`: busca un plugin en todas las webs de WP Toolkit y lo actualiza con un ZIP ([guía](docs/actualizar-plugins.md)) |
 | 2026-12-22 | Vulnerabilidades de WordPress: inventario de WP Toolkit cruzado con Wordfence Intelligence cada 12 h, tarjeta en `/servidor` y avisos de lo crítico y alto (`server/services/wordpress.js`) |
 | 2026-12-19 | Avisos: el mensaje de cierre distingue lo resuelto (✅) de lo que ya no se vigila (🔕), y un dato que falta ya no cierra el aviso |
 | 2026-12-19 | Avisos por correo y Telegram (servicios, disco/RAM, SSL, Plesk caído) con antirrepetición y mensaje de prueba. Corregido `networkMode: 'always'`, que no había llegado a `App.tsx` con la PWA |
