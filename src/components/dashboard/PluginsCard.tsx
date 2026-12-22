@@ -62,7 +62,9 @@ function JobPanel({ job }: { job: PluginJob }) {
                 {s.statusAfter && ` · ${pluginStatusLabel(s.statusAfter)}`}
                 {s.http && ` · HTTP ${s.http}`}
               </span>
-              {s.message && <span className={cn('block', s.state === 'error' ? 'text-destructive' : 'text-warning')}>{s.message}</span>}
+              {s.message && (
+                <span className={cn('block', s.state === 'error' ? 'text-destructive' : s.state === 'ok' ? 'text-muted-foreground' : 'text-warning')}>{s.message}</span>
+              )}
             </span>
           </li>
         ))}
@@ -84,6 +86,10 @@ function UpdateDialog({ plugin, maxZipBytes, onClose }: { plugin: PluginMatch; m
   const busy = upload.isPending || update.isPending;
   const theme = plugin.type === 'theme';
   const what = noun(plugin.type);
+  // Instalado con una carpeta de más («divi-mega-menu/divi-mega-menu»): el ZIP trae solo la de fuera
+  const folder = plugin.slug.split('/')[0];
+  const nested = folder !== plugin.slug;
+  const wasActive = plugin.sites.some((s) => s.status?.startsWith('active'));
 
   const fileProblem = !file
     ? null
@@ -108,8 +114,8 @@ function UpdateDialog({ plugin, maxZipBytes, onClose }: { plugin: PluginMatch; m
     setError(null);
     try {
       const up = await upload.mutateAsync(file);
-      if (!up.folders.includes(plugin.slug)) {
-        setError(`Dentro del ZIP no está la carpeta «${plugin.slug}» (contiene: ${up.folders.join(', ')}). WordPress lo instalaría como otro ${what}.`);
+      if (!up.folders.includes(folder)) {
+        setError(`Dentro del ZIP no está la carpeta «${folder}» (contiene: ${up.folders.join(', ')}). WordPress lo instalaría como otro ${what}.`);
         return;
       }
       const job = await update.mutateAsync({
@@ -159,9 +165,24 @@ function UpdateDialog({ plugin, maxZipBytes, onClose }: { plugin: PluginMatch; m
               className="cursor-pointer file:mr-3 file:text-foreground"
             />
             <p className={cn('text-xs', fileProblem ? 'text-destructive' : 'text-muted-foreground')}>
-              {fileProblem ?? (file ? `${file.name} · ${formatSize(file.size)}` : `La versión nueva, descargada de tu cuenta del fabricante. Dentro, la carpeta «${plugin.slug}».`)}
+              {fileProblem ?? (file ? `${file.name} · ${formatSize(file.size)}` : `La versión nueva, descargada de tu cuenta del fabricante. Dentro, la carpeta «${folder}».`)}
             </p>
           </div>
+
+          {nested && (
+            <div role="note" aria-label="Carpeta doble" className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-2 text-foreground">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+              <p>
+                Este plugin está instalado con una carpeta de más (<code>plugins/{plugin.slug}/</code>), seguramente por un ZIP subido a mano. Al actualizar se corrige:
+                quedará en <code>plugins/{folder}/</code> y pasará a llamarse <code>{folder}</code>.
+                {wasActive &&
+                  (activate === 'keep'
+                    ? ' WordPress lo ve como otro plugin, así que el panel lo vuelve a activar donde estaba activo.'
+                    : ' Con «Activarlo en todas» quedará activo en todas las webs elegidas.')}{' '}
+                Su configuración se conserva.
+              </p>
+            </div>
+          )}
 
           <fieldset className="space-y-1.5" disabled={busy}>
             <legend className="mb-1 font-medium text-foreground">Webs</legend>

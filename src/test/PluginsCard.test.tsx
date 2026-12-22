@@ -151,6 +151,37 @@ describe('PluginsCard', () => {
     await waitFor(() => expect(bodies).toEqual([{ type: 'theme', uploadId: 'up2', slug: 'Divi', siteIds: [1], activate: 'keep', confirm: 'Divi' }]));
   });
 
+  it('un plugin en una carpeta doble avisa de que se corrige y comprueba la carpeta de fuera del ZIP', async () => {
+    const slug = 'divi-mega-menu/divi-mega-menu';
+    const mega: PluginSearchResult = {
+      results: [{ type: 'plugin', slug, title: 'Divi Mega Menu', sites: [{ id: 2, host: 'efjdefrutos.com', url: 'https://efjdefrutos.com', version: '3.7.0', status: 'active' }] }],
+      failed: [],
+    };
+    const bodies: unknown[] = [];
+    mockFetch(status, (url, init) => {
+      if (url.includes('/plugins/search')) return { body: mega };
+      if (url.endsWith('/plugins/upload')) return { status: 201, body: { id: 'up3', name: 'divi-mega-menu.zip', size: 4, folders: ['divi-mega-menu'] } };
+      if (url.endsWith('/plugins/update')) {
+        bodies.push(JSON.parse(String(init?.body)));
+        return { status: 202, body: { ...job, slug } };
+      }
+      return undefined;
+    });
+    const user = userEvent.setup();
+    renderCard();
+    await user.type(await screen.findByRole('searchbox'), 'mega');
+    await user.click(await screen.findByRole('button', { name: /Actualizar con un ZIP/ }));
+    const dialog = await screen.findByRole('dialog');
+    const note = within(dialog).getByRole('note', { name: 'Carpeta doble' });
+    expect(note).toHaveTextContent('quedará en plugins/divi-mega-menu/');
+    await user.click(within(dialog).getByRole('radio', { name: /Respetar el estado/ }));
+    expect(note).toHaveTextContent('lo vuelve a activar donde estaba activo');
+    await user.upload(within(dialog).getByLabelText('ZIP del plugin'), zip());
+    await user.type(within(dialog).getByLabelText(/Para confirmar/), slug);
+    await user.click(within(dialog).getByRole('button', { name: 'Actualizar en 1 web' }));
+    await waitFor(() => expect(bodies).toEqual([{ type: 'plugin', uploadId: 'up3', slug, siteIds: [2], activate: 'keep', confirm: slug }]));
+  });
+
   it('no actualiza si el ZIP no trae la carpeta del plugin', async () => {
     const calls: string[] = [];
     mockFetch(status, (url, init) => {

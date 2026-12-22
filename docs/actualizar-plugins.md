@@ -28,6 +28,15 @@ En `/servidor`, tarjeta **Plugins y temas de WordPress**:
 
    El aviso llega siempre, también cuando la actualización la has lanzado tú: si alguien entrara en el panel con tu contraseña y lo usara, te enterarías.
 
+### Plugins en una carpeta doble
+
+Si un plugin sale con un nombre doble, como `divi-mega-menu/divi-mega-menu`, es que está instalado una carpeta más adentro de lo normal (`plugins/divi-mega-menu/divi-mega-menu/`). Suele pasar al subir a mano un ZIP que traía una carpeta de más. Se actualiza igual (para confirmar, escribe el nombre doble tal cual), y el panel lo corrige:
+
+- comprueba que el ZIP trae la carpeta de fuera (`divi-mega-menu/`), y lo instala ahí;
+- el plugin pasa a llamarse `divi-mega-menu`. WordPress lo ve como otro plugin, así que con **Respetar el estado** el panel lo vuelve a activar donde estaba activo (en una red multisitio, en toda la red);
+- la configuración se conserva, porque está en la base de datos;
+- el resultado dice «Carpeta doble corregida». Si no se pudiera activar, sale como error para que lo actives en WP Toolkit.
+
 ### Temas (Divi…)
 
 La búsqueda encuentra también los temas: salen después de los plugins, con la etiqueta **Tema**. Buscar `divi` enseña los plugins de Divi (Divi Form Builder…) y el tema **Divi**, cada uno por separado.
