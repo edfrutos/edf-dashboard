@@ -277,3 +277,84 @@ export interface WordPressStatus {
   /** null hasta la primera comprobación correcta */
   sites: WordPressSite[] | null;
 }
+
+/* ---------- Plugins de WordPress: buscar y actualizar con un ZIP ---------- */
+
+/** Una web que tiene el plugin, según la última lista */
+export interface PluginSite {
+  /** Id de la instalación en WP Toolkit */
+  id: number;
+  host: string;
+  url: string;
+  version: string | null;
+  /** De WP-CLI: active, inactive, active-network… */
+  status: string | null;
+}
+
+export interface PluginMatch {
+  slug: string;
+  title: string;
+  sites: PluginSite[];
+}
+
+export interface PluginSearchResult {
+  results: PluginMatch[];
+  /** Webs cuyos plugins no se pudieron leer */
+  failed: string[];
+}
+
+export type PluginJobState = 'pending' | 'running' | 'ok' | 'warning' | 'error';
+
+export interface PluginJobSite {
+  id: number;
+  host: string;
+  url: string;
+  state: PluginJobState;
+  before: string | null;
+  statusBefore: string | null;
+  after: string | null;
+  statusAfter: string | null;
+  /** Código HTTP de la portada tras actualizar */
+  http: number | null;
+  message: string | null;
+}
+
+export interface PluginJob {
+  id: string;
+  slug: string;
+  zipName: string;
+  activate: 'all' | 'keep';
+  startedAt: number;
+  finishedAt: number | null;
+  sites: PluginJobSite[];
+}
+
+export interface PluginsStatus {
+  /** Cuándo se leyeron los plugins de las webs; null si todavía no */
+  inventoryAt: number | null;
+  refreshing: boolean;
+  refreshError: { at: number; message: string } | null;
+  sites: number;
+  /** Por qué no se puede subir un ZIP a este servidor; null si se puede */
+  uploadProblem: string | null;
+  maxZipBytes: number;
+  /** La última actualización (en marcha o terminada) */
+  job: PluginJob | null;
+}
+
+export interface PluginUpload {
+  id: string;
+  name: string;
+  size: number;
+  /** Carpetas de primer nivel del ZIP: la del plugin tiene que llamarse como su slug */
+  folders: string[];
+}
+
+export interface PluginUpdateRequest {
+  uploadId: string;
+  slug: string;
+  siteIds: number[];
+  activate: 'all' | 'keep';
+  /** El slug escrito a mano, como confirmación */
+  confirm: string;
+}

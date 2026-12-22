@@ -4,6 +4,7 @@ import { MetricsHistoryCard } from '@/components/dashboard/MetricsHistoryCard';
 import { ActivityLogCard } from '@/components/dashboard/ActivityLogCard';
 import { LogsCard } from '@/components/dashboard/LogsCard';
 import { WordPressCard } from '@/components/dashboard/WordPressCard';
+import { PluginsCard } from '@/components/dashboard/PluginsCard';
 import { mockServerStats } from '@/data/mockData';
 import { useServerStats, useForceMockData } from '@/api/queries';
 import { Download, Loader2 } from 'lucide-react';
@@ -71,6 +72,8 @@ export default function Servidor() {
         </div>
 
         <WordPressCard />
+
+        <PluginsCard />
 
         <ActivityLogCard />
 

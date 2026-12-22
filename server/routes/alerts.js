@@ -45,6 +45,11 @@ export async function stopServerAlerts(id) {
   await extra.tracker.writing;
 }
 
+/** Aviso de algo hecho desde el panel en un servidor (por los canales y al historial) */
+export function notifyAction(serverId, title, lines) {
+  return (extraMonitors.get(serverId) ?? monitor).sendNotice(title, lines);
+}
+
 /** Solo para tests */
 export function setAlertMonitor(m) {
   monitor = m;

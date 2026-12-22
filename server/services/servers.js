@@ -23,7 +23,7 @@ const splitList = (value) =>
     .filter(Boolean);
 
 /** Direcciones que solo valen dentro de la propia máquina */
-const isLoopback = (hostname) => hostname === 'localhost' || hostname === '[::1]' || /^127\./.test(hostname);
+export const isLoopback = (hostname) => hostname === 'localhost' || hostname === '[::1]' || /^127\./.test(hostname);
 
 /**
  * Dirección de Plesk para los enlaces que abre el navegador. No siempre es la que usa el backend: con el

@@ -441,3 +441,41 @@ describe('/api/server/wordpress', () => {
     expect(Number(again.headers.get('retry-after'))).toBeGreaterThan(0);
   });
 });
+
+describe('/api/server/wordpress/plugins', () => {
+  it('busca en la última lista, y lo que cambia algo exige la cabecera X-EDF-Request', async () => {
+    const { runtimeFor } = await import('../routes/server.js');
+    const plugins = runtimeFor({ id: 'principal' }).plugins;
+    plugins.setInventory([
+      { id: 1, host: 'a.es', url: 'https://a.es', ok: true, software: [{ type: 'plugin', slug: 'wp-rocket', name: 'WP Rocket', version: '3.2', status: 'active' }] },
+    ]);
+    const { status, body } = await get('/server/wordpress/plugins/search?q=Rocket');
+    expect(status).toBe(200);
+    expect(body).toEqual({ results: [{ slug: 'wp-rocket', title: 'WP Rocket', sites: [{ id: 1, host: 'a.es', url: 'https://a.es', version: '3.2', status: 'active' }] }], failed: [] });
+    expect((await get('/server/wordpress/plugins')).body).toMatchObject({ sites: 1, refreshing: false, job: null });
+
+    for (const p of ['refresh', 'upload', 'update']) {
+      const res = await fetch(`${baseUrl}/server/wordpress/plugins/${p}`, { method: 'POST' });
+      expect(res.status).toBe(403);
+    }
+  });
+
+  it('valida la actualización y no acepta un ZIP en JSON', async () => {
+    const own = { 'X-EDF-Request': '1', 'Content-Type': 'application/json' };
+    const update = await fetch(`${baseUrl}/server/wordpress/plugins/update`, {
+      method: 'POST',
+      headers: own,
+      body: JSON.stringify({ uploadId: 'x', slug: 'wp-rocket', siteIds: [1], activate: 'all', confirm: 'otro' }),
+    });
+    expect(update.status).toBe(400);
+    expect((await update.json()).message).toMatch(/escribe exactamente «wp-rocket»/);
+    const upload = await fetch(`${baseUrl}/server/wordpress/plugins/upload`, { method: 'POST', headers: own, body: '{}' });
+    expect(upload.status).toBe(415);
+  });
+
+  it('un servidor añadido no admite subir ZIP', async () => {
+    const { runtimeFor } = await import('../routes/server.js');
+    const plugins = runtimeFor({ id: 'remoto-test' }).plugins;
+    expect(await plugins.uploadProblem()).toMatch(/servidor donde está instalado el panel/);
+  });
+});

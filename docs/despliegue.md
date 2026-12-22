@@ -74,6 +74,7 @@ NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 ReadWritePaths=/opt/edf-dashboard/app
+# Para actualizar plugins desde el panel: PrivateTmp=false y /tmp en ReadWritePaths (docs/actualizar-plugins.md)
 PrivateTmp=true
 
 [Install]
@@ -132,6 +133,8 @@ server {
         proxy_set_header X-Forwarded-Proto https;
         # Primera carga del panel: comprobar el SSL de todos los dominios puede tardar
         proxy_read_timeout 120s;
+        # Subir el ZIP de un plugin desde el panel (Plugins de WordPress); por defecto nginx corta en 1 MB
+        client_max_body_size 100m;
     }
 }
 
@@ -338,7 +341,7 @@ Cómo funciona:
 
 1. **Inventario:** el panel pide a WP Toolkit, por la API REST de Plesk y con la misma `PLESK_API_KEY`, la lista de instalaciones y, de cada una, sus plugins y temas con WP-CLI (`plugin list` y `theme list`, sin ejecutar su código). También cuenta los desactivados: sus ficheros siguen en el servidor.
 2. **Base de fallos:** descarga entera la base pública de [Wordfence Intelligence](https://www.wordfence.com/threat-intel/) y la compara en el propio servidor. A Wordfence no le llega qué webs ni qué plugins tienes.
-3. Lo hace **cada 12 h** (la primera, 10 minutos después de arrancar) y con el botón **Comprobar ahora**. El último resultado se guarda en `data/wordpress.json`.
+3. Lo hace **cada 12 h** (la primera, 10 minutos después de arrancar) y con el botón **Comprobar ahora**. El último resultado se guarda en `data/wordpress.json`, y la lista de plugins de cada web en `data/wordpress-inventory.json` (la usa la tarjeta **Plugins de WordPress**).
 
 WP Toolkit tiene su propio escáner, pero no lo ofrece ni por su línea de comandos ni por su API, así que el panel no puede leerlo.
 
@@ -360,7 +363,7 @@ WP Toolkit tiene su propio escáner, pero no lo ofrece ni por su línea de coman
 
 El servidor tiene que poder conectar con `www.wordfence.com` por HTTPS. Si una instalación no se puede leer (base de datos caída, WordPress roto), la tarjeta lo dice y sus avisos se quedan como estaban.
 
-**Corregir lo que salga:** los plugins de pago (WP Rocket, ARMember…) no se actualizan desde wordpress.org. Para actualizar uno en todas las webs a la vez con su ZIP, usa `scripts/wp-plugin-update.sh` ([guía](actualizar-plugins.md)).
+**Corregir lo que salga:** los plugins de pago (WP Rocket, ARMember…) no se actualizan desde wordpress.org. Para actualizar uno en todas las webs a la vez con su ZIP, usa la tarjeta **Plugins de WordPress** de `/servidor` o `scripts/wp-plugin-update.sh` ([guía](actualizar-plugins.md)). Actualizar desde el panel exige cambiar una vez el servicio (`PrivateTmp=false` y `/tmp` en `ReadWritePaths`), como explica la guía. Sin ese cambio, la tarjeta solo busca.
 
 ## Instalar como app (PWA)
 

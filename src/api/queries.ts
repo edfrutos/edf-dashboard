@@ -204,6 +204,63 @@ export function useWordPressStatus() {
   });
 }
 
+/** Lista de plugins, subida de ZIP y última actualización. Mientras algo está en marcha, pregunta cada 3 s (no toca Plesk). */
+export function usePluginsStatus() {
+  const serverId = useServerId();
+  const forceMock = useForceMockData();
+  return useQuery({
+    queryKey: ['wp-plugins', serverId],
+    queryFn: () => api.getPlugins(serverId),
+    staleTime: 30 * 1000,
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (forceMock) return false;
+      return data?.refreshing || (data?.job && !data.job.finishedAt) ? 3 * 1000 : REFRESH_INTERVAL;
+    },
+    enabled: !forceMock,
+    retry: 1,
+  });
+}
+
+/** Busca en la última lista leída (no pregunta a Plesk). Se repite al cambiar la lista. */
+export function usePluginSearch(q: string, inventoryAt: number | null | undefined) {
+  const serverId = useServerId();
+  const forceMock = useForceMockData();
+  const term = q.trim();
+  return useQuery({
+    queryKey: ['wp-plugins-search', serverId, term, inventoryAt ?? null],
+    queryFn: () => api.searchPlugins(serverId, term),
+    enabled: !forceMock && term.length >= 2 && !!inventoryAt,
+    staleTime: Infinity,
+    placeholderData: (prev) => prev,
+  });
+}
+
+export function useRefreshPlugins() {
+  const serverId = useServerId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.refreshPlugins(serverId),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['wp-plugins', serverId] }),
+  });
+}
+
+export function useUploadPlugin() {
+  const serverId = useServerId();
+  return useMutation({ mutationFn: (file: File) => api.uploadPlugin(serverId, file) });
+}
+
+export function useUpdatePlugin() {
+  const serverId = useServerId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: import('@/types/domain').PluginUpdateRequest) => api.updatePlugin(serverId, body),
+    onSuccess: (job) =>
+      queryClient.setQueryData(['wp-plugins', serverId], (old: import('@/types/domain').PluginsStatus | undefined) => (old ? { ...old, job } : old)),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['wp-plugins', serverId] }),
+  });
+}
+
 export function useScanWordPress() {
   const serverId = useServerId();
   const queryClient = useQueryClient();
