@@ -26,6 +26,13 @@ export const UPLOAD_TTL_MS = 60 * MINUTE_MS;
 const UPLOAD_PREFIX = 'edf-plugin-';
 /** Como el slug de WordPress: la carpeta del plugin o del tema (Divi va con mayúscula) */
 export const SLUG_PATTERN = /^[a-z0-9][a-z0-9._-]{0,99}$/i;
+/**
+ * Un plugin subido con una carpeta de más (plugins/divi-mega-menu/divi-mega-menu/…) sale en WP-CLI con el
+ * nombre de las dos: «divi-mega-menu/divi-mega-menu». Se acepta para poder corregirlo.
+ */
+const NESTED_SLUG_PATTERN = /^[a-z0-9][a-z0-9._-]{0,99}(\/[a-z0-9][a-z0-9._-]{0,99}){1,2}$/i;
+/** Carpeta de wp-content/plugins (o themes) que sustituye el ZIP: la primera del slug */
+export const topFolder = (slug) => String(slug).split('/')[0];
 /** Lo que se puede actualizar: el tipo es el comando de WP-CLI (`wp plugin …`, `wp theme …`) */
 export const TYPES = ['plugin', 'theme'];
 const NOUN = { plugin: 'plugin', theme: 'tema' };
@@ -302,14 +309,16 @@ export class PluginManager {
     if (this.job && !this.job.finishedAt) throw new PluginError('Ya hay una actualización en marcha', 409);
     if (!TYPES.includes(type)) throw new PluginError('Tipo no válido: plugin o theme');
     const noun = NOUN[type];
-    if (typeof slug !== 'string' || !SLUG_PATTERN.test(slug)) throw new PluginError(`${noun[0].toUpperCase()}${noun.slice(1)} no válido`);
+    const validSlug = typeof slug === 'string' && (SLUG_PATTERN.test(slug) || (type === 'plugin' && NESTED_SLUG_PATTERN.test(slug)));
+    if (!validSlug) throw new PluginError(`${noun[0].toUpperCase()}${noun.slice(1)} no válido`);
     if (confirm !== slug) throw new PluginError(`Para confirmar, escribe exactamente «${slug}»`);
     if (activate !== 'all' && activate !== 'keep') throw new PluginError('Elige qué hacer con la activación');
     if (type === 'theme' && activate !== 'keep') throw new PluginError('Un tema no se activa desde aquí: cambiaría el aspecto de la web');
     const upload = this.uploads.get(String(uploadId));
     if (!upload) throw new PluginError('El ZIP ya no está en el servidor (caduca en 1 hora): vuelve a subirlo', 410);
-    if (!upload.folders.includes(slug)) {
-      throw new PluginError(`Dentro del ZIP no está la carpeta «${slug}» (contiene: ${upload.folders.join(', ')}). WordPress lo instalaría como otro ${noun}.`);
+    const folder = topFolder(slug);
+    if (!upload.folders.includes(folder)) {
+      throw new PluginError(`Dentro del ZIP no está la carpeta «${folder}» (contiene: ${upload.folders.join(', ')}). WordPress lo instalaría como otro ${noun}.`);
     }
     // Solo webs que ya lo tienen según la última lista
     const { results } = this.search(slug);
@@ -323,6 +332,8 @@ export class PluginManager {
       id: crypto.randomBytes(8).toString('hex'),
       type,
       slug,
+      /** Instalado con una carpeta de más: el ZIP la sustituye y el plugin pasa a llamarse como la de fuera */
+      nested: slug !== folder,
       uploadId: upload.id,
       zipName: upload.name,
       activate,
@@ -330,7 +341,7 @@ export class PluginManager {
       finishedAt: null,
       sites: ids.map((id) => {
         const s = holders.get(id);
-        return { id, host: s.host, url: s.url, state: 'pending', before: s.version, statusBefore: s.status, after: null, statusAfter: null, http: null, message: null };
+        return { id, host: s.host, url: s.url, state: 'pending', before: s.version, statusBefore: s.status, after: null, statusAfter: null, http: null, message: null, fixedSlug: null };
       }),
     };
     this.running = this.runJob(this.job, upload);
@@ -342,16 +353,35 @@ export class PluginManager {
     for (const site of job.sites) {
       site.state = 'running';
       try {
+        const wp = (...args) => wpToolkit(server, ['--wp-cli', '-instance-id', String(site.id), '--', ...args]);
         const flags = ['--force'];
         if (job.type === 'plugin' && job.activate === 'all') flags.push((await isMultisite(server, site.id)) ? '--activate-network' : '--activate');
-        await wpToolkit(server, ['--wp-cli', '-instance-id', String(site.id), '--', job.type, 'install', upload.file, ...flags]);
-        const state = await softwareState(server, site.id, job.type, job.slug);
+        await wp(job.type, 'install', upload.file, ...flags);
+        let slug = job.slug;
+        if (job.nested) {
+          // La carpeta doble ya no existe: WordPress ve otro plugin, el de la carpeta de fuera (si el ZIP es normal)
+          const folder = topFolder(job.slug);
+          if (await softwareState(server, site.id, job.type, folder)) slug = folder;
+          // El que estaba activo se ha quedado sin fichero: hay que activar el nuevo
+          if (job.activate === 'keep' && slug !== job.slug && site.statusBefore?.startsWith('active')) {
+            await wp('plugin', 'activate', slug, ...(site.statusBefore === 'active-network' ? ['--network'] : []));
+          }
+        }
+        const state = await softwareState(server, site.id, job.type, slug);
         site.after = state?.version ?? null;
         site.statusAfter = state?.status ?? null;
+        if (slug !== job.slug) site.fixedSlug = slug;
         const http = await this.checkSite(site.url);
         site.http = http.code;
-        if (http.ok) {
+        if (job.nested && !state) {
+          site.state = 'warning';
+          site.message = 'Instalado, pero no se encuentra el plugin después: revisa la web en WP Toolkit';
+        } else if (job.nested && site.statusBefore?.startsWith('active') && !site.statusAfter?.startsWith('active')) {
+          site.state = 'warning';
+          site.message = `Carpeta corregida, pero el plugin ha quedado ${site.statusAfter ?? 'sin estado'}: actívalo en WP Toolkit`;
+        } else if (http.ok) {
           site.state = 'ok';
+          if (site.fixedSlug) site.message = `Carpeta doble corregida: ahora es «${site.fixedSlug}»`;
         } else {
           site.state = 'warning';
           site.message = http.code ? `Actualizado, pero la web responde HTTP ${http.code}: revísala` : `Actualizado, pero la web no responde (${http.error}): revísala`;

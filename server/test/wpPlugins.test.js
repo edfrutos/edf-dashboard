@@ -71,6 +71,7 @@ const INVENTORY = [
       ['rocket-lazy-load', 'Lazy Load by WP Rocket', '2.3', 'active'],
       ['akismet', 'Akismet', '5.3', 'active'],
       ['divi-form-builder', 'Divi Form Builder', '3.0.3', 'active'],
+      ['divi-mega-menu/divi-mega-menu', 'Divi Mega Menu', '3.7.0', 'active'],
     ],
     true,
     [
@@ -163,10 +164,11 @@ describe('PluginManager.search', () => {
     const m = manager();
     expect(m.search('divi').results.map((r) => [r.type, r.slug])).toEqual([
       ['plugin', 'divi-form-builder'],
+      ['plugin', 'divi-mega-menu/divi-mega-menu'],
       ['theme', 'Divi'],
       ['theme', 'divi-child'],
     ]);
-    expect(m.search('Divi').results[1].sites).toEqual([{ id: 1, host: 'efjdev.com', url: 'https://efjdev.com', version: '4.27.0', status: 'parent' }]);
+    expect(m.search('Divi').results[2].sites).toEqual([{ id: 1, host: 'efjdev.com', url: 'https://efjdev.com', version: '4.27.0', status: 'parent' }]);
   });
 
   it('sin lista todavía no encuentra nada', () => {
@@ -351,6 +353,85 @@ describe('PluginManager.startUpdate con un tema', () => {
     expect(calls.some((c) => c[0] === 'core' || c.includes('--activate'))).toBe(false);
     expect(m.jobStatus().sites[0]).toMatchObject({ state: 'ok', before: '4.27.0', after: '4.27.4', statusAfter: 'parent' });
     expect(onJobDone).toHaveBeenCalledWith(expect.objectContaining({ type: 'theme', slug: 'Divi' }));
+  });
+});
+
+describe('PluginManager.startUpdate con un plugin en una carpeta doble', () => {
+  const nested = 'divi-mega-menu/divi-mega-menu';
+  const request = (up, extra = {}) => ({ uploadId: up.id, slug: nested, siteIds: [1], activate: 'keep', confirm: nested, ...extra });
+
+  /** Antes, plugins/divi-mega-menu/divi-mega-menu/…; el ZIP lo deja en plugins/divi-mega-menu/ (sin activar) */
+  function fakeNested({ activateFails = false } = {}) {
+    const plugins = new Map([[nested, { version: '3.7.0', status: 'active' }]]);
+    const calls = [];
+    runPleskCli.mockImplementation(async (_server, _cmd, params) => {
+      const wp = params.slice(6);
+      calls.push(wp);
+      if (wp[0] === 'core') return { code: 1, stdout: '' };
+      if (wp[1] === 'install') {
+        plugins.clear();
+        plugins.set('divi-mega-menu', { version: '3.8.1', status: wp.includes('--activate') ? 'active' : 'inactive' });
+        return { code: 0, stdout: 'Success' };
+      }
+      if (wp[1] === 'activate') {
+        if (activateFails) return { code: 1, stdout: '', stderr: 'Error: Plugin could not be activated.' };
+        plugins.get(wp[2]).status = 'active';
+        return { code: 0, stdout: 'Success' };
+      }
+      if (wp[1] === 'get') return plugins.has(wp[2]) ? { code: 0, stdout: JSON.stringify(plugins.get(wp[2])) } : { code: 1, stdout: '', stderr: 'Error: The plugin could not be found.' };
+      return { code: 0, stdout: '[]' };
+    });
+    return calls;
+  }
+
+  const zipOf = (m) => upload(m, ['divi-mega-menu/divi-mega-menu.php'], 'divi-mega-menu.zip');
+
+  it('comprueba la carpeta de fuera en el ZIP y no acepta carpetas dobles en temas ni rutas raras', async () => {
+    fakeNested();
+    const m = manager();
+    const otro = await upload(m, ['otro/otro.php'], 'otro.zip');
+    expect(() => m.startUpdate(request(otro))).toThrow('no está la carpeta «divi-mega-menu»');
+    const up = await zipOf(m);
+    expect(() => m.startUpdate(request(up, { slug: '../x', confirm: '../x' }))).toThrow('Plugin no válido');
+    expect(() => m.startUpdate(request(up, { slug: 'a//b', confirm: 'a//b' }))).toThrow('Plugin no válido');
+    expect(() => m.startUpdate(request(up, { type: 'theme', slug: 'Divi/Divi', confirm: 'Divi/Divi' }))).toThrow('Tema no válido');
+  });
+
+  it('corrige la carpeta y vuelve a activar el plugin donde estaba activo', async () => {
+    const calls = fakeNested();
+    const m = manager();
+    const up = await zipOf(m);
+    m.startUpdate(request(up));
+    await m.running;
+    expect(calls.filter((c) => c[1] === 'install' || c[1] === 'activate').map((c) => c.slice(0, 3))).toEqual([
+      ['plugin', 'install', expect.any(String)],
+      ['plugin', 'activate', 'divi-mega-menu'],
+    ]);
+    expect(m.jobStatus().sites[0]).toMatchObject({
+      state: 'ok',
+      before: '3.7.0',
+      after: '3.8.1',
+      statusAfter: 'active',
+      fixedSlug: 'divi-mega-menu',
+      message: 'Carpeta doble corregida: ahora es «divi-mega-menu»',
+    });
+  });
+
+  it('si no se puede activar el nuevo, lo marca para revisar', async () => {
+    fakeNested({ activateFails: true });
+    const m = manager();
+    m.startUpdate(request(await zipOf(m)));
+    await m.running;
+    expect(m.jobStatus().sites[0]).toMatchObject({ state: 'error', message: 'WP Toolkit: Error: Plugin could not be activated.' });
+  });
+
+  it('con «Activarlo en todas» lo activa al instalar, sin un paso aparte', async () => {
+    const calls = fakeNested();
+    const m = manager();
+    m.startUpdate(request(await zipOf(m), { activate: 'all' }));
+    await m.running;
+    expect(calls.some((c) => c[1] === 'activate')).toBe(false);
+    expect(m.jobStatus().sites[0]).toMatchObject({ state: 'ok', statusAfter: 'active', fixedSlug: 'divi-mega-menu' });
   });
 });
 

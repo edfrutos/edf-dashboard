@@ -321,6 +321,8 @@ export interface PluginJobSite {
   /** Código HTTP de la portada tras actualizar */
   http: number | null;
   message: string | null;
+  /** Si estaba en una carpeta doble y se ha corregido, su nombre nuevo */
+  fixedSlug?: string | null;
 }
 
 export interface PluginJob {
