@@ -7,6 +7,7 @@ const listed = { ...mockPluginsEmpty, inventoryAt: Date.now() - 3600_000, sites:
 const found = {
   results: [
     {
+      type: 'plugin',
       slug: 'wp-rocket',
       title: 'WP Rocket',
       sites: [
@@ -34,6 +35,7 @@ test.describe('Plugins de WordPress (/servidor)', () => {
       posts.push(`update ${body.siteIds.join(',')} ${body.activate}`);
       const job = {
         id: 'j',
+        type: 'plugin',
         slug: 'wp-rocket',
         zipName: 'wp-rocket.zip',
         activate: body.activate,
@@ -46,7 +48,7 @@ test.describe('Plugins de WordPress (/servidor)', () => {
     });
 
     await page.goto('/servidor');
-    const search = page.getByRole('searchbox', { name: 'Plugin a buscar' });
+    const search = page.getByRole('searchbox', { name: 'Plugin o tema a buscar' });
     await search.fill('rocket');
     await expect(page.getByRole('list', { name: 'Webs con WP Rocket' })).toContainText('activo en la red');
 
@@ -68,7 +70,7 @@ test.describe('Plugins de WordPress (/servidor)', () => {
     await page.route('**/api/server/wordpress/plugins', (route) => route.fulfill(json(listed)));
     await page.route('**/api/server/wordpress/plugins/search**', (route) => route.fulfill(json(found)));
     await page.goto('/servidor');
-    await page.getByRole('searchbox', { name: 'Plugin a buscar' }).fill('rocket');
+    await page.getByRole('searchbox', { name: 'Plugin o tema a buscar' }).fill('rocket');
     await expect(page.getByRole('button', { name: /Actualizar con un ZIP/ })).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);

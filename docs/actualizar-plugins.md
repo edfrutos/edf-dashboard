@@ -1,19 +1,19 @@
-# Actualizar un plugin en todas las webs
+# Actualizar un plugin o un tema en todas las webs
 
 Buscar un plugin en todas las instalaciones de WordPress de WP Toolkit y actualizarlo de una vez, con un ZIP, en todas las que lo tienen. Está pensado para los **plugins de pago** (WP Rocket, ARMember, Divi Engine…), que no se actualizan desde wordpress.org y que la tarjeta **Vulnerabilidades de WordPress** del panel marca cuando tienen fallos conocidos.
 
 Hay dos formas de hacerlo, con los mismos pasos:
 
-- **Desde el panel**: la tarjeta **Plugins de WordPress** de `/servidor`. Subes el ZIP desde el navegador.
-- **Desde la terminal**: `scripts/wp-plugin-update.sh`, como root en el servidor. Sirve también si el panel no está disponible.
+- **Desde el panel**: la tarjeta **Plugins y temas de WordPress** de `/servidor`. Subes el ZIP desde el navegador. Sirve también para **temas de pago** como Divi ([más abajo](#temas-divi)).
+- **Desde la terminal**: `scripts/wp-plugin-update.sh`, como root en el servidor. Sirve también si el panel no está disponible. Solo actualiza plugins.
 
 Las dos usan WP-CLI a través de WP Toolkit, así que cada web se actualiza con su propio usuario, igual que si lo hicieras desde su escritorio de WordPress.
 
 ## Desde el panel
 
-En `/servidor`, tarjeta **Plugins de WordPress**:
+En `/servidor`, tarjeta **Plugins y temas de WordPress**:
 
-1. **Busca** el plugin, por su carpeta (`wp-rocket`) o por su nombre (`WP Rocket`). La búsqueda usa la lista de plugins de la última comprobación de vulnerabilidades (cada 12 h). Si acabas de instalar o cambiar algo, pulsa antes **Actualizar lista**.
+1. **Busca** el plugin, por su carpeta (`wp-rocket`) o por su nombre (`WP Rocket`). La búsqueda usa la lista de plugins y temas de la última comprobación de vulnerabilidades (cada 12 h). Si acabas de instalar o cambiar algo, pulsa antes **Actualizar lista**.
 2. Pulsa **Actualizar con un ZIP…** en el plugin que quieras y, en la ventana:
    - elige el **ZIP** de la versión nueva (hasta 100 MB);
    - marca las **webs** donde actualizarlo (salen todas las que lo tienen);
@@ -27,6 +27,17 @@ En `/servidor`, tarjeta **Plugins de WordPress**:
    - te manda por Telegram y correo, si están configurados, un resumen de lo que se ha instalado y dónde.
 
    El aviso llega siempre, también cuando la actualización la has lanzado tú: si alguien entrara en el panel con tu contraseña y lo usara, te enterarías.
+
+### Temas (Divi…)
+
+La búsqueda encuentra también los temas: salen después de los plugins, con la etiqueta **Tema**. Buscar `divi` enseña los plugins de Divi (Divi Form Builder…) y el tema **Divi**, cada uno por separado.
+
+Un tema se actualiza igual, con su ZIP (`wp theme install <zip> --force`), con dos diferencias:
+
+- **No se activa ni se desactiva nunca.** Activar un tema cambiaría el aspecto de la web, así que la ventana no ofrece esa opción.
+- **Las mayúsculas cuentan.** La carpeta del tema Divi es `Divi`, con D mayúscula: es lo que hay que escribir para confirmar, y el ZIP de Elegant Themes trae la carpeta `Divi/`.
+
+Si una web usa un **tema hijo** (`Divi Child`), la lista dice que Divi es **tema padre del activo**. Actualiza el padre, `Divi`: el hijo guarda tus cambios y no se toca.
 
 Haz antes una copia de seguridad de esas webs en WP Toolkit (*Copia de seguridad / restauración*).
 

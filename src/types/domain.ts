@@ -278,20 +278,24 @@ export interface WordPressStatus {
   sites: WordPressSite[] | null;
 }
 
-/* ---------- Plugins de WordPress: buscar y actualizar con un ZIP ---------- */
+/* ---------- Plugins y temas de WordPress: buscar y actualizar con un ZIP ---------- */
 
-/** Una web que tiene el plugin, según la última lista */
+/** Lo que se actualiza con un ZIP: el comando de WP-CLI (`wp plugin …`, `wp theme …`) */
+export type PluginType = 'plugin' | 'theme';
+
+/** Una web que tiene el plugin o el tema, según la última lista */
 export interface PluginSite {
   /** Id de la instalación en WP Toolkit */
   id: number;
   host: string;
   url: string;
   version: string | null;
-  /** De WP-CLI: active, inactive, active-network… */
+  /** De WP-CLI: active, inactive, active-network…; en temas, parent si es el padre del activo */
   status: string | null;
 }
 
 export interface PluginMatch {
+  type: PluginType;
   slug: string;
   title: string;
   sites: PluginSite[];
@@ -321,6 +325,7 @@ export interface PluginJobSite {
 
 export interface PluginJob {
   id: string;
+  type: PluginType;
   slug: string;
   zipName: string;
   activate: 'all' | 'keep';
@@ -346,14 +351,16 @@ export interface PluginUpload {
   id: string;
   name: string;
   size: number;
-  /** Carpetas de primer nivel del ZIP: la del plugin tiene que llamarse como su slug */
+  /** Carpetas de primer nivel del ZIP: la del plugin o el tema tiene que llamarse como su slug */
   folders: string[];
 }
 
 export interface PluginUpdateRequest {
+  type: PluginType;
   uploadId: string;
   slug: string;
   siteIds: number[];
+  /** En un tema, siempre keep: no se activa desde el panel */
   activate: 'all' | 'keep';
   /** El slug escrito a mano, como confirmación */
   confirm: string;

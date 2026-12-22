@@ -21,6 +21,7 @@ const status: PluginsStatus = {
 const found: PluginSearchResult = {
   results: [
     {
+      type: 'plugin',
       slug: 'wp-rocket',
       title: 'WP Rocket',
       sites: [
@@ -34,6 +35,7 @@ const found: PluginSearchResult = {
 
 const job: PluginJob = {
   id: 'j',
+  type: 'plugin',
   slug: 'wp-rocket',
   zipName: 'wp-rocket.zip',
   activate: 'all',
@@ -76,12 +78,12 @@ describe('PluginsCard', () => {
   it('busca y muestra en qué webs está cada plugin, con versión y estado', async () => {
     const fetchMock = mockFetch(status);
     renderCard();
-    await userEvent.type(await screen.findByRole('searchbox', { name: 'Plugin a buscar' }), 'rocket');
+    await userEvent.type(await screen.findByRole('searchbox', { name: 'Plugin o tema a buscar' }), 'rocket');
     const list = await screen.findByRole('list', { name: 'Webs con WP Rocket' });
     expect(within(list).getByText('efjdev.com')).toBeInTheDocument();
     expect(within(list).getByText('activo en la red')).toBeInTheDocument();
     expect(within(list).getByText('desactivado')).toBeInTheDocument();
-    expect(screen.getByText(/No se pudieron leer los plugins de roto.es/)).toBeInTheDocument();
+    expect(screen.getByText(/No se pudieron leer los plugins y temas de roto.es/)).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([u]) => u.endsWith('/plugins/search?q=rocket'))).toBe(true);
   });
 
@@ -114,8 +116,39 @@ describe('PluginsCard', () => {
     expect(calls.map((c) => c.url.split('/').pop())).toEqual(['upload', 'update']);
     const headers = calls[0].init?.headers as Record<string, string>;
     expect(headers).toMatchObject({ 'X-EDF-Request': '1', 'Content-Type': 'application/zip', 'X-File-Name': 'wp-rocket_3.24.4.zip' });
-    expect(JSON.parse(String(calls[1].init?.body))).toEqual({ uploadId: 'up1', slug: 'wp-rocket', siteIds: [9], activate: 'keep', confirm: 'wp-rocket' });
+    expect(JSON.parse(String(calls[1].init?.body))).toEqual({ type: 'plugin', uploadId: 'up1', slug: 'wp-rocket', siteIds: [9], activate: 'keep', confirm: 'wp-rocket' });
     expect(toast.success).toHaveBeenCalledWith('Actualizando wp-rocket', expect.anything());
+  });
+
+  it('un tema sale marcado, no ofrece activarlo y se actualiza respetando su estado', async () => {
+    const divi: PluginSearchResult = {
+      results: [{ type: 'theme', slug: 'Divi', title: 'Divi', sites: [{ id: 1, host: 'efjdev.com', url: 'https://efjdev.com', version: '4.27.0', status: 'parent' }] }],
+      failed: [],
+    };
+    const bodies: unknown[] = [];
+    mockFetch(status, (url, init) => {
+      if (url.includes('/plugins/search')) return { body: divi };
+      if (url.endsWith('/plugins/upload')) return { status: 201, body: { id: 'up2', name: 'Divi.zip', size: 4, folders: ['Divi'] } };
+      if (url.endsWith('/plugins/update')) {
+        bodies.push(JSON.parse(String(init?.body)));
+        return { status: 202, body: { ...job, type: 'theme', slug: 'Divi' } };
+      }
+      return undefined;
+    });
+    const user = userEvent.setup();
+    renderCard();
+    await user.type(await screen.findByRole('searchbox'), 'divi');
+    const webs = await screen.findByRole('list', { name: 'Webs con Divi' });
+    expect(webs).toHaveTextContent('tema padre del activo');
+    expect(screen.getByText('Tema')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Actualizar con un ZIP/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading')).toHaveTextContent('Actualizar el tema Divi');
+    expect(within(dialog).queryByRole('radio')).not.toBeInTheDocument();
+    await user.upload(within(dialog).getByLabelText('ZIP del tema'), zip());
+    await user.type(within(dialog).getByLabelText(/Para confirmar/), 'Divi');
+    await user.click(within(dialog).getByRole('button', { name: 'Actualizar en 1 web' }));
+    await waitFor(() => expect(bodies).toEqual([{ type: 'theme', uploadId: 'up2', slug: 'Divi', siteIds: [1], activate: 'keep', confirm: 'Divi' }]));
   });
 
   it('no actualiza si el ZIP no trae la carpeta del plugin', async () => {

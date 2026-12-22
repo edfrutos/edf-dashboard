@@ -48,7 +48,7 @@ function makeZip(names) {
   return Buffer.concat([...locals, cdBuf, end]);
 }
 
-const site = (id, host, plugins, ok = true) => ({
+const site = (id, host, plugins, ok = true, themes = []) => ({
   id,
   host,
   url: `https://${host}`,
@@ -56,15 +56,28 @@ const site = (id, host, plugins, ok = true) => ({
   version: '6.7',
   ok,
   ...(ok ? {} : { error: 'WP Toolkit: base de datos caída' }),
-  software: plugins.map(([slug, name, version, status]) => ({ type: 'plugin', slug, name, version, status })),
+  software: [
+    ...plugins.map(([slug, name, version, status]) => ({ type: 'plugin', slug, name, version, status })),
+    ...themes.map(([slug, name, version, status]) => ({ type: 'theme', slug, name, version, status })),
+  ],
 });
 
 const INVENTORY = [
-  site(1, 'efjdev.com', [
-    ['wp-rocket', 'WP Rocket', '3.21.2', 'inactive'],
-    ['rocket-lazy-load', 'Lazy Load by WP Rocket', '2.3', 'active'],
-    ['akismet', 'Akismet', '5.3', 'active'],
-  ]),
+  site(
+    1,
+    'efjdev.com',
+    [
+      ['wp-rocket', 'WP Rocket', '3.21.2', 'inactive'],
+      ['rocket-lazy-load', 'Lazy Load by WP Rocket', '2.3', 'active'],
+      ['akismet', 'Akismet', '5.3', 'active'],
+      ['divi-form-builder', 'Divi Form Builder', '3.0.3', 'active'],
+    ],
+    true,
+    [
+      ['Divi', 'Divi', '4.27.0', 'parent'],
+      ['divi-child', 'Divi Child', '1.0', 'active'],
+    ],
+  ),
   site(9, 'edefrutos2023.xyz', [['wp-rocket', 'WP Rocket', '3.21.2', 'active-network']]),
   site(13, 'roto.es', [], false),
 ];
@@ -144,6 +157,16 @@ describe('PluginManager.search', () => {
     expect(failed).toEqual(['roto.es']);
     expect(m.search('lazy load').results.map((r) => r.slug)).toEqual(['rocket-lazy-load']);
     expect(m.search('  ').results).toEqual([]);
+  });
+
+  it('también busca temas, después de los plugins, y dice de qué tipo es cada uno', () => {
+    const m = manager();
+    expect(m.search('divi').results.map((r) => [r.type, r.slug])).toEqual([
+      ['plugin', 'divi-form-builder'],
+      ['theme', 'Divi'],
+      ['theme', 'divi-child'],
+    ]);
+    expect(m.search('Divi').results[1].sites).toEqual([{ id: 1, host: 'efjdev.com', url: 'https://efjdev.com', version: '4.27.0', status: 'parent' }]);
   });
 
   it('sin lista todavía no encuentra nada', () => {
@@ -298,6 +321,36 @@ describe('PluginManager.startUpdate', () => {
     m.startUpdate(request(up, { siteIds: [9] }));
     await m.running;
     expect(calls.filter((c) => c[2] === 'install').map((c) => c[0])).toEqual([9]);
+  });
+});
+
+describe('PluginManager.startUpdate con un tema', () => {
+  const divi = (up, extra = {}) => ({ type: 'theme', uploadId: up.id, slug: 'Divi', siteIds: [1], activate: 'keep', confirm: 'Divi', ...extra });
+
+  it('instala el tema con `wp theme install --force` sin activarlo nunca', async () => {
+    const calls = [];
+    runPleskCli.mockImplementation(async (_server, _cmd, params) => {
+      const wp = params.slice(6);
+      calls.push(wp);
+      if (wp[0] === 'theme' && wp[1] === 'install') return { code: 0, stdout: 'Success: Installed 1 of 1 themes.' };
+      if (wp[0] === 'theme' && wp[1] === 'get') return { code: 0, stdout: '{"version":"4.27.4","status":"parent"}' };
+      return { code: 0, stdout: '[]' };
+    });
+    const onJobDone = vi.fn();
+    const m = manager({ onJobDone });
+    const up = await upload(m, ['Divi/style.css', 'Divi/functions.php'], 'Divi.zip');
+    const file = m.uploads.get(up.id).file;
+    expect(() => m.startUpdate(divi(up, { activate: 'all' }))).toThrow('Un tema no se activa desde aquí');
+    expect(() => m.startUpdate(divi(up, { type: 'plugin' }))).toThrow('no tiene ese plugin');
+    expect(() => m.startUpdate(divi(up, { type: 'core' }))).toThrow('Tipo no válido');
+    expect(() => m.startUpdate(divi(up, { slug: 'divi-child', confirm: 'divi-child' }))).toThrow('otro tema');
+    const job = m.startUpdate(divi(up));
+    expect(job).toMatchObject({ type: 'theme', slug: 'Divi' });
+    await m.running;
+    expect(calls.filter((c) => c[1] === 'install')).toEqual([['theme', 'install', file, '--force']]);
+    expect(calls.some((c) => c[0] === 'core' || c.includes('--activate'))).toBe(false);
+    expect(m.jobStatus().sites[0]).toMatchObject({ state: 'ok', before: '4.27.0', after: '4.27.4', statusAfter: 'parent' });
+    expect(onJobDone).toHaveBeenCalledWith(expect.objectContaining({ type: 'theme', slug: 'Divi' }));
   });
 });
 
