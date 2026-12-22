@@ -10,7 +10,7 @@ import { useForceMockData, usePluginSearch, usePluginsStatus, useRefreshPlugins,
 import { formatRelative } from '@/lib/actionLog';
 import { formatInstant } from '@/lib/metricsHistory';
 import { cn } from '@/lib/utils';
-import type { PluginJob, PluginJobState, PluginMatch } from '@/types/domain';
+import type { PluginJob, PluginJobState, PluginMatch, PluginType } from '@/types/domain';
 
 const STATUS_LABEL: Record<string, string> = {
   active: 'activo',
@@ -18,8 +18,11 @@ const STATUS_LABEL: Record<string, string> = {
   inactive: 'desactivado',
   'must-use': 'obligatorio',
   dropin: 'drop-in',
+  parent: 'tema padre del activo',
 };
 const pluginStatusLabel = (status: string | null) => (status ? (STATUS_LABEL[status] ?? status) : '—');
+const isActive = (status: string | null) => !!status && (status.startsWith('active') || status === 'parent');
+const noun = (type: PluginType | undefined) => (type === 'theme' ? 'tema' : 'plugin');
 
 const formatSize = (bytes: number) =>
   bytes < 1024 * 1024
@@ -40,7 +43,8 @@ function JobPanel({ job }: { job: PluginJob }) {
   return (
     <section aria-label="Última actualización" className="rounded-md border border-border bg-secondary/30 p-3">
       <h3 className="font-medium text-foreground">
-        {job.finishedAt ? 'Última actualización' : 'Actualizando'}: {job.slug}{' '}
+        {job.finishedAt ? 'Última actualización' : 'Actualizando'}: {job.type === 'theme' && 'tema '}
+        {job.slug}{' '}
         <span className="text-xs font-normal text-muted-foreground">
           con {job.zipName}
           {job.finishedAt ? ` · ${formatInstant(job.finishedAt)} · ${done} de ${job.sites.length} correctas` : ''}
@@ -67,7 +71,7 @@ function JobPanel({ job }: { job: PluginJob }) {
   );
 }
 
-/** Subir un ZIP y actualizar el plugin en las webs elegidas */
+/** Subir un ZIP y actualizar el plugin o tema en las webs elegidas */
 function UpdateDialog({ plugin, maxZipBytes, onClose }: { plugin: PluginMatch; maxZipBytes: number; onClose: () => void }) {
   const ids = useId();
   const upload = useUploadPlugin();
@@ -78,6 +82,8 @@ function UpdateDialog({ plugin, maxZipBytes, onClose }: { plugin: PluginMatch; m
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const busy = upload.isPending || update.isPending;
+  const theme = plugin.type === 'theme';
+  const what = noun(plugin.type);
 
   const fileProblem = !file
     ? null
@@ -103,10 +109,17 @@ function UpdateDialog({ plugin, maxZipBytes, onClose }: { plugin: PluginMatch; m
     try {
       const up = await upload.mutateAsync(file);
       if (!up.folders.includes(plugin.slug)) {
-        setError(`Dentro del ZIP no está la carpeta «${plugin.slug}» (contiene: ${up.folders.join(', ')}). WordPress lo instalaría como otro plugin.`);
+        setError(`Dentro del ZIP no está la carpeta «${plugin.slug}» (contiene: ${up.folders.join(', ')}). WordPress lo instalaría como otro ${what}.`);
         return;
       }
-      const job = await update.mutateAsync({ uploadId: up.id, slug: plugin.slug, siteIds: [...selected], activate, confirm });
+      const job = await update.mutateAsync({
+        type: plugin.type,
+        uploadId: up.id,
+        slug: plugin.slug,
+        siteIds: [...selected],
+        activate: theme ? 'keep' : activate,
+        confirm,
+      });
       toast.success(`Actualizando ${plugin.slug}`, { description: `En ${job.sites.length} ${job.sites.length === 1 ? 'web' : 'webs'}. El progreso sale en la tarjeta.` });
       onClose();
     } catch (err) {
@@ -123,16 +136,19 @@ function UpdateDialog({ plugin, maxZipBytes, onClose }: { plugin: PluginMatch; m
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Actualizar {plugin.title}</DialogTitle>
+          <DialogTitle>
+            Actualizar {theme && 'el tema '}
+            {plugin.title}
+          </DialogTitle>
           <DialogDescription>
-            Se instala el ZIP encima del plugin que hay (<code>wp plugin install --force</code>): sustituye sus ficheros y conserva su configuración. Haz antes una copia de
-            esas webs en WP Toolkit.
+            Se instala el ZIP encima del {what} que hay (<code>wp {plugin.type} install --force</code>): sustituye sus ficheros y conserva su configuración.
+            {theme && ' No se activa ni se desactiva en ninguna web, y si usan un tema hijo, el hijo no se toca.'} Haz antes una copia de esas webs en WP Toolkit.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="space-y-4 text-sm">
           <div className="space-y-1.5">
             <label htmlFor={`${ids}-file`} className="font-medium text-foreground">
-              ZIP del plugin
+              ZIP del {what}
             </label>
             <Input
               id={`${ids}-file`}
@@ -160,23 +176,25 @@ function UpdateDialog({ plugin, maxZipBytes, onClose }: { plugin: PluginMatch; m
             ))}
           </fieldset>
 
-          <fieldset className="space-y-1.5" disabled={busy}>
-            <legend className="mb-1 font-medium text-foreground">Activación</legend>
-            <label className="flex items-start gap-2">
-              <input type="radio" name={`${ids}-activate`} className="mt-0.5 h-4 w-4 accent-primary" checked={activate === 'all'} onChange={() => setActivate('all')} />
-              <span>
-                Activarlo en todas
-                <span className="block text-xs text-muted-foreground">En una red multisitio, en toda la red.</span>
-              </span>
-            </label>
-            <label className="flex items-start gap-2">
-              <input type="radio" name={`${ids}-activate`} className="mt-0.5 h-4 w-4 accent-primary" checked={activate === 'keep'} onChange={() => setActivate('keep')} />
-              <span>
-                Respetar el estado de cada web
-                <span className="block text-xs text-muted-foreground">El desactivado sigue desactivado, ya con la versión nueva.</span>
-              </span>
-            </label>
-          </fieldset>
+          {!theme && (
+            <fieldset className="space-y-1.5" disabled={busy}>
+              <legend className="mb-1 font-medium text-foreground">Activación</legend>
+              <label className="flex items-start gap-2">
+                <input type="radio" name={`${ids}-activate`} className="mt-0.5 h-4 w-4 accent-primary" checked={activate === 'all'} onChange={() => setActivate('all')} />
+                <span>
+                  Activarlo en todas
+                  <span className="block text-xs text-muted-foreground">En una red multisitio, en toda la red.</span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2">
+                <input type="radio" name={`${ids}-activate`} className="mt-0.5 h-4 w-4 accent-primary" checked={activate === 'keep'} onChange={() => setActivate('keep')} />
+                <span>
+                  Respetar el estado de cada web
+                  <span className="block text-xs text-muted-foreground">El desactivado sigue desactivado, ya con la versión nueva.</span>
+                </span>
+              </label>
+            </fieldset>
+          )}
 
           <div className="space-y-1.5">
             <label htmlFor={`${ids}-confirm`} className="font-medium text-foreground">
@@ -207,7 +225,7 @@ function UpdateDialog({ plugin, maxZipBytes, onClose }: { plugin: PluginMatch; m
   );
 }
 
-/** Buscar en qué webs está un plugin y actualizarlo en todas con un ZIP (lo de scripts/wp-plugin-update.sh) */
+/** Buscar en qué webs está un plugin o tema y actualizarlo en todas con un ZIP (lo de scripts/wp-plugin-update.sh) */
 export function PluginsCard() {
   const forceMock = useForceMockData();
   const query = usePluginsStatus();
@@ -223,7 +241,7 @@ export function PluginsCard() {
 
   const onRefresh = () =>
     refresh.mutate(undefined, {
-      onSuccess: () => toast.success('Leyendo los plugins de cada web', { description: 'Tarda un poco: WP Toolkit revisa cada instalación.' }),
+      onSuccess: () => toast.success('Leyendo los plugins y temas de cada web', { description: 'Tarda un poco: WP Toolkit revisa cada instalación.' }),
       onError: (err) => toast.error('No se pudo actualizar la lista', { description: err.message }),
     });
 
@@ -237,7 +255,7 @@ export function PluginsCard() {
         <div className="min-w-0">
           <CardTitle className="flex items-center gap-2 text-base">
             <Puzzle className="h-4 w-4 text-muted-foreground" />
-            Plugins de WordPress
+            Plugins y temas de WordPress
           </CardTitle>
           <p className="mt-1 text-xs text-muted-foreground">
             {status?.inventoryAt ? (
@@ -248,7 +266,7 @@ export function PluginsCard() {
                 </time>
               </>
             ) : (
-              'Busca en qué webs está un plugin y actualízalo en todas con su ZIP'
+              'Busca en qué webs está un plugin o tema y actualízalo en todas con su ZIP'
             )}
           </p>
         </div>
@@ -283,8 +301,8 @@ export function PluginsCard() {
             {!status.inventoryAt ? (
               <p className="text-muted-foreground">
                 {refreshing
-                  ? 'Leyendo los plugins de cada web por primera vez…'
-                  : 'Todavía no se han leído los plugins de las webs. Se leen en cada comprobación de vulnerabilidades, o ahora con «Actualizar lista».'}
+                  ? 'Leyendo los plugins y temas de cada web por primera vez…'
+                  : 'Todavía no se han leído los plugins y temas de las webs. Se leen en cada comprobación de vulnerabilidades, o ahora con «Actualizar lista».'}
               </p>
             ) : (
               <>
@@ -294,8 +312,8 @@ export function PluginsCard() {
                     type="search"
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
-                    placeholder="Plugin a buscar, p. ej. rocket o WP Rocket"
-                    aria-label="Plugin a buscar"
+                    placeholder="Plugin o tema a buscar, p. ej. rocket o Divi"
+                    aria-label="Plugin o tema a buscar"
                     className="pl-9"
                   />
                 </div>
@@ -304,14 +322,17 @@ export function PluginsCard() {
                 ) : search.isLoading ? (
                   <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" aria-label="Buscando" />
                 ) : results.length === 0 ? (
-                  <p className="text-muted-foreground">Ninguna web tiene un plugin que coincida con «{term.trim()}».</p>
+                  <p className="text-muted-foreground">Ninguna web tiene un plugin o tema que coincida con «{term.trim()}».</p>
                 ) : (
                   <ul className="space-y-3">
                     {results.map((plugin) => (
-                      <li key={plugin.slug} className="rounded-md border border-border p-3">
+                      <li key={`${plugin.type}:${plugin.slug}`} className="rounded-md border border-border p-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <h3 className="font-medium text-foreground">
                             {plugin.title} <span className="text-xs font-normal text-muted-foreground">({plugin.slug})</span>
+                            {plugin.type === 'theme' && (
+                              <span className="ml-2 rounded border border-border px-1.5 py-0.5 align-middle text-[10px] font-normal uppercase tracking-wide text-muted-foreground">Tema</span>
+                            )}
                           </h3>
                           <Button size="sm" variant="secondary" className="gap-2" disabled={!canUpdate} onClick={() => setEditing(plugin)}>
                             <Upload className="h-4 w-4" />
@@ -325,7 +346,7 @@ export function PluginsCard() {
                                 {s.host}
                               </a>
                               <span className="tabular-nums text-muted-foreground">{s.version ?? '?'}</span>
-                              <span className={cn(s.status?.startsWith('active') ? 'text-success' : 'text-muted-foreground')}>{pluginStatusLabel(s.status)}</span>
+                              <span className={cn(isActive(s.status) ? 'text-success' : 'text-muted-foreground')}>{pluginStatusLabel(s.status)}</span>
                             </li>
                           ))}
                         </ul>
@@ -336,7 +357,7 @@ export function PluginsCard() {
                 {failed.length > 0 && term.trim().length >= 2 && (
                   <p className="flex items-start gap-2 text-xs text-muted-foreground">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
-                    No se pudieron leer los plugins de {failed.join(', ')}.
+                    No se pudieron leer los plugins y temas de {failed.join(', ')}.
                   </p>
                 )}
                 {status.uploadProblem && (

@@ -99,7 +99,8 @@ function wordpressFor(id, getServer, local) {
   });
   plugins.onJobDone = async (job) => {
     const done = job.sites.filter((s) => s.state !== 'error').length;
-    await notifyAction(id, `Plugin ${job.slug} actualizado desde el panel en ${done} de ${job.sites.length} webs`, [
+    const what = job.type === 'theme' ? 'Tema' : 'Plugin';
+    await notifyAction(id, `${what} ${job.slug} actualizado desde el panel en ${done} de ${job.sites.length} webs`, [
       `ZIP: ${job.zipName}`,
       ...job.sites.map((s) => `${STATE_ICON[s.state] ?? '•'} ${s.host}: ${s.before ?? '?'} → ${s.after ?? '?'}${s.statusAfter ? ` (${s.statusAfter})` : ''}${s.message ? ` — ${s.message}` : ''}`),
     ]);
@@ -304,7 +305,7 @@ serverRouter.get('/wordpress/plugins', async (req, res) => {
   res.json(await runtimeFor(req.plesk).plugins.status());
 });
 
-/** ?q=texto → plugins cuyo slug o nombre lo contienen, con las webs donde están */
+/** ?q=texto → plugins y temas cuyo slug o nombre lo contienen, con las webs donde están */
 serverRouter.get('/wordpress/plugins/search', (req, res) => {
   const q = String(req.query.q ?? '').slice(0, 100);
   res.json(runtimeFor(req.plesk).plugins.search(q));
@@ -337,7 +338,7 @@ serverRouter.post('/wordpress/plugins/upload', requireOwnHeader, async (req, res
 serverRouter.post('/wordpress/plugins/update', requireOwnHeader, json({ limit: '10kb' }), (req, res) => {
   try {
     const job = runtimeFor(req.plesk).plugins.startUpdate(req.body ?? {});
-    console.log(`[plugins] Actualización de ${job.slug} pedida desde ${req.ip} en ${job.sites.length} webs`);
+    console.log(`[plugins] Actualización de ${job.type === 'theme' ? 'tema' : 'plugin'} ${job.slug} pedida desde ${req.ip} en ${job.sites.length} webs`);
     res.status(202).json(job);
   } catch (err) {
     sendPluginError(res, err);

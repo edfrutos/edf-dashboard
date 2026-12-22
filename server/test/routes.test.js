@@ -451,7 +451,7 @@ describe('/api/server/wordpress/plugins', () => {
     ]);
     const { status, body } = await get('/server/wordpress/plugins/search?q=Rocket');
     expect(status).toBe(200);
-    expect(body).toEqual({ results: [{ slug: 'wp-rocket', title: 'WP Rocket', sites: [{ id: 1, host: 'a.es', url: 'https://a.es', version: '3.2', status: 'active' }] }], failed: [] });
+    expect(body).toEqual({ results: [{ type: 'plugin', slug: 'wp-rocket', title: 'WP Rocket', sites: [{ id: 1, host: 'a.es', url: 'https://a.es', version: '3.2', status: 'active' }] }], failed: [] });
     expect((await get('/server/wordpress/plugins')).body).toMatchObject({ sites: 1, refreshing: false, job: null });
 
     for (const p of ['refresh', 'upload', 'update']) {

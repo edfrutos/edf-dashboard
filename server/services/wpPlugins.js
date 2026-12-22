@@ -1,6 +1,7 @@
 /**
- * Plugins de WordPress desde el panel: buscar en qué webs está un plugin y actualizarlo en todas con un ZIP
- * (lo mismo que scripts/wp-plugin-update.sh). Pensado para los plugins de pago, que no salen de wordpress.org.
+ * Plugins y temas de WordPress desde el panel: buscar en qué webs está uno y actualizarlo en todas con un ZIP
+ * (lo mismo que scripts/wp-plugin-update.sh para plugins). Pensado para los de pago (WP Rocket, Divi…), que no
+ * salen de wordpress.org.
  *
  * - La lista de plugins de cada web es la de la última revisión (la de vulnerabilidades o «Actualizar lista»),
  *   guardada en data/wordpress-inventory.json.
@@ -23,8 +24,11 @@ export const MAX_ZIP_BYTES = 100 * 1024 * 1024;
 /** Un ZIP subido que no se usa se borra pasado este tiempo */
 export const UPLOAD_TTL_MS = 60 * MINUTE_MS;
 const UPLOAD_PREFIX = 'edf-plugin-';
-/** Como el slug de WordPress: la carpeta del plugin */
+/** Como el slug de WordPress: la carpeta del plugin o del tema (Divi va con mayúscula) */
 export const SLUG_PATTERN = /^[a-z0-9][a-z0-9._-]{0,99}$/i;
+/** Lo que se puede actualizar: el tipo es el comando de WP-CLI (`wp plugin …`, `wp theme …`) */
+export const TYPES = ['plugin', 'theme'];
+const NOUN = { plugin: 'plugin', theme: 'tema' };
 
 /** Error que se responde al navegador con su código (400, 409…) y el mensaje tal cual */
 export class PluginError extends Error {
@@ -122,10 +126,10 @@ async function siteResponds(url) {
   }
 }
 
-/** Versión y estado de un plugin en una instalación (null si no está) */
-async function pluginState(server, siteId, slug) {
+/** Versión y estado de un plugin o tema en una instalación (null si no está) */
+async function softwareState(server, siteId, type, slug) {
   try {
-    const out = await wpToolkit(server, ['--wp-cli', '-instance-id', String(siteId), '--', 'plugin', 'get', slug, '--fields=version,status', '--format=json']);
+    const out = await wpToolkit(server, ['--wp-cli', '-instance-id', String(siteId), '--', type, 'get', slug, '--fields=version,status', '--format=json']);
     const line = out.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('{')).at(-1);
     const data = line ? JSON.parse(line) : null;
     return data ? { version: data.version ?? null, status: data.status ?? null } : null;
@@ -199,24 +203,27 @@ export class PluginManager {
   }
 
   /**
-   * Plugins cuyo slug o nombre contienen el texto, con las webs donde están.
-   * @returns {{ results: Array<{ slug, title, sites: Array }>, failed: string[] }}
+   * Plugins y temas cuyo slug o nombre contienen el texto, con las webs donde están.
+   * @returns {{ results: Array<{ type, slug, title, sites: Array }>, failed: string[] }}
    */
   search(q) {
     const term = String(q ?? '').trim().toLowerCase();
     const sites = this.inventory?.sites ?? [];
     const failed = sites.filter((s) => !s.ok).map((s) => s.host);
     if (!term) return { results: [], failed };
-    const bySlug = new Map();
+    const found = new Map();
     for (const site of sites) {
       for (const sw of site.software ?? []) {
-        if (sw.type !== 'plugin') continue;
+        if (!TYPES.includes(sw.type)) continue;
         if (!sw.slug.toLowerCase().includes(term) && !String(sw.name ?? '').toLowerCase().includes(term)) continue;
-        if (!bySlug.has(sw.slug)) bySlug.set(sw.slug, { slug: sw.slug, title: sw.name || sw.slug, sites: [] });
-        bySlug.get(sw.slug).sites.push({ id: site.id, host: site.host, url: site.url, version: sw.version, status: sw.status });
+        const key = `${sw.type}:${sw.slug}`;
+        if (!found.has(key)) found.set(key, { type: sw.type, slug: sw.slug, title: sw.name || sw.slug, sites: [] });
+        found.get(key).sites.push({ id: site.id, host: site.host, url: site.url, version: sw.version, status: sw.status });
       }
     }
-    return { results: [...bySlug.values()], failed };
+    // Primero los plugins, luego los temas; dentro, en el orden en que aparecen
+    const results = [...found.values()].sort((a, b) => TYPES.indexOf(a.type) - TYPES.indexOf(b.type));
+    return { results, failed };
   }
 
   /* --- subida --- */
@@ -250,7 +257,7 @@ export class PluginManager {
       await pipeline(body, limit, createWriteStream(file, { mode: 0o644, flags: 'wx' }));
       await fs.chmod(file, 0o644);
       const folders = await zipTopFolders(file);
-      if (folders.length === 0) throw new PluginError('El ZIP no tiene ninguna carpeta: un plugin va dentro de la suya (p. ej. wp-rocket/)');
+      if (folders.length === 0) throw new PluginError('El ZIP no tiene ninguna carpeta: un plugin o un tema va dentro de la suya (p. ej. wp-rocket/ o Divi/)');
       const upload = { id, file, name: path.basename(String(name)).slice(0, 200), size, folders, at: now() };
       this.uploads.set(id, upload);
       return { id, name: upload.name, size, folders };
@@ -287,29 +294,34 @@ export class PluginManager {
   /* --- actualización --- */
 
   /**
-   * Arranca la actualización de un plugin con un ZIP subido. Devuelve enseguida; el progreso, en jobStatus().
-   * @param {{ uploadId: string, slug: string, siteIds: number[], activate: 'all'|'keep', confirm: string }} req
+   * Arranca la actualización de un plugin o tema con un ZIP subido. Devuelve enseguida; el progreso, en jobStatus().
+   * Un tema nunca se activa desde aquí: activarlo cambiaría el aspecto de la web.
+   * @param {{ type?: 'plugin'|'theme', uploadId: string, slug: string, siteIds: number[], activate: 'all'|'keep', confirm: string }} req
    */
-  startUpdate({ uploadId, slug, siteIds, activate, confirm }) {
+  startUpdate({ type = 'plugin', uploadId, slug, siteIds, activate, confirm }) {
     if (this.job && !this.job.finishedAt) throw new PluginError('Ya hay una actualización en marcha', 409);
-    if (typeof slug !== 'string' || !SLUG_PATTERN.test(slug)) throw new PluginError('Plugin no válido');
+    if (!TYPES.includes(type)) throw new PluginError('Tipo no válido: plugin o theme');
+    const noun = NOUN[type];
+    if (typeof slug !== 'string' || !SLUG_PATTERN.test(slug)) throw new PluginError(`${noun[0].toUpperCase()}${noun.slice(1)} no válido`);
     if (confirm !== slug) throw new PluginError(`Para confirmar, escribe exactamente «${slug}»`);
     if (activate !== 'all' && activate !== 'keep') throw new PluginError('Elige qué hacer con la activación');
+    if (type === 'theme' && activate !== 'keep') throw new PluginError('Un tema no se activa desde aquí: cambiaría el aspecto de la web');
     const upload = this.uploads.get(String(uploadId));
     if (!upload) throw new PluginError('El ZIP ya no está en el servidor (caduca en 1 hora): vuelve a subirlo', 410);
     if (!upload.folders.includes(slug)) {
-      throw new PluginError(`Dentro del ZIP no está la carpeta «${slug}» (contiene: ${upload.folders.join(', ')}). WordPress lo instalaría como otro plugin.`);
+      throw new PluginError(`Dentro del ZIP no está la carpeta «${slug}» (contiene: ${upload.folders.join(', ')}). WordPress lo instalaría como otro ${noun}.`);
     }
-    // Solo webs que ya tienen el plugin según la última lista
+    // Solo webs que ya lo tienen según la última lista
     const { results } = this.search(slug);
-    const holders = new Map((results.find((r) => r.slug === slug)?.sites ?? []).map((s) => [s.id, s]));
+    const holders = new Map((results.find((r) => r.type === type && r.slug === slug)?.sites ?? []).map((s) => [s.id, s]));
     const ids = Array.isArray(siteIds) ? [...new Set(siteIds.map(Number))] : [];
     if (ids.length === 0) throw new PluginError('Elige al menos una web');
     const unknown = ids.filter((id) => !holders.has(id));
-    if (unknown.length) throw new PluginError('Alguna de las webs elegidas no tiene ese plugin según la última lista: actualízala y vuelve a intentarlo');
+    if (unknown.length) throw new PluginError(`Alguna de las webs elegidas no tiene ese ${noun} según la última lista: actualízala y vuelve a intentarlo`);
 
     this.job = {
       id: crypto.randomBytes(8).toString('hex'),
+      type,
       slug,
       uploadId: upload.id,
       zipName: upload.name,
@@ -331,9 +343,9 @@ export class PluginManager {
       site.state = 'running';
       try {
         const flags = ['--force'];
-        if (job.activate === 'all') flags.push((await isMultisite(server, site.id)) ? '--activate-network' : '--activate');
-        await wpToolkit(server, ['--wp-cli', '-instance-id', String(site.id), '--', 'plugin', 'install', upload.file, ...flags]);
-        const state = await pluginState(server, site.id, job.slug);
+        if (job.type === 'plugin' && job.activate === 'all') flags.push((await isMultisite(server, site.id)) ? '--activate-network' : '--activate');
+        await wpToolkit(server, ['--wp-cli', '-instance-id', String(site.id), '--', job.type, 'install', upload.file, ...flags]);
+        const state = await softwareState(server, site.id, job.type, job.slug);
         site.after = state?.version ?? null;
         site.statusAfter = state?.status ?? null;
         const http = await this.checkSite(site.url);
@@ -351,7 +363,7 @@ export class PluginManager {
     }
     job.finishedAt = now();
     const summary = this.jobStatus();
-    console.log(`[plugins] ${job.slug} (${job.zipName}): ${job.sites.map((s) => `${s.host} ${s.state}`).join(', ')}`);
+    console.log(`[plugins] ${NOUN[job.type]} ${job.slug} (${job.zipName}): ${job.sites.map((s) => `${s.host} ${s.state}`).join(', ')}`);
     await this.dropUpload(upload.id);
     // La lista de plugins de las webs tocadas ya no vale: se vuelven a leer
     await this.refreshSites(job.sites.map((s) => s.id));
