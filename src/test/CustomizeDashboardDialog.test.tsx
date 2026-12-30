@@ -27,7 +27,7 @@ describe('CustomizeDashboardDialog', () => {
   it('lista los widgets en orden, con los ocultos marcados', async () => {
     await open();
     expect(rows().map((r) => r.querySelector('p')?.textContent)).toEqual([
-      'Resumen', 'Dominios', 'Estado del servidor', 'Histórico', 'Actividad reciente', 'Registros del servidor',
+      'Resumen', 'Dominios', 'Estado del servidor', 'Actualizaciones de WordPress', 'Histórico', 'Actividad reciente', 'Registros del servidor',
     ]);
     expect(screen.getByRole('button', { name: 'Mostrar Histórico' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('button', { name: 'Ocultar Resumen' })).toHaveAttribute('aria-pressed', 'true');
@@ -38,7 +38,7 @@ describe('CustomizeDashboardDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Mostrar Histórico' }));
     await userEvent.click(screen.getByRole('button', { name: 'Ocultar Resumen' }));
     await userEvent.click(screen.getByRole('button', { name: 'Subir Estado del servidor' }));
-    expect(state()).toBe('stats:off:full server:on:third domains:on:two-thirds history:on:full activity:off:full logs:off:full');
+    expect(state()).toBe('stats:off:full server:on:third domains:on:two-thirds updates:on:full history:on:full activity:off:full logs:off:full');
     // Los extremos no se pueden mover más allá
     expect(screen.getByRole('button', { name: 'Subir Resumen' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Bajar Registros del servidor' })).toBeDisabled();

@@ -251,6 +251,19 @@ export interface WordPressVulnerableItem {
   vulns: WordPressVuln[];
 }
 
+/** Un plugin o tema con versión nueva, según la última comprobación de WordPress */
+export interface WordPressUpdate {
+  type: 'plugin' | 'theme';
+  slug: string;
+  name: string;
+  version: string | null;
+  /** Versión nueva; null si WordPress no la dice */
+  updateVersion: string | null;
+  status: string | null;
+  /** false si la versión nueva exige un PHP o un WordPress más recientes */
+  available: boolean;
+}
+
 export interface WordPressSite {
   /** Id de la instalación en WP Toolkit */
   id: number;
@@ -264,6 +277,8 @@ export interface WordPressSite {
   /** Programas revisados (WordPress, plugins y temas) */
   checked: number;
   items: WordPressVulnerableItem[];
+  /** Plugins y temas con versión nueva (falta en las comprobaciones anteriores a esta función) */
+  updates?: WordPressUpdate[];
 }
 
 export interface WordPressStatus {

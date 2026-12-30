@@ -7,6 +7,9 @@
  *   Se descarga la base entera y se compara aquí: a Wordfence no le llega qué webs ni qué plugins hay.
  *
  * WP Toolkit tiene su propio escáner, pero no lo expone ni por su línea de comandos ni por su API REST.
+ *
+ * De paso, la misma lista trae qué plugins y temas tienen versión nueva (`updates` de cada web), tal como
+ * WordPress la comprobó la última vez: así se ve también en el panel principal.
  */
 import fs from 'fs/promises';
 import path from 'path';
@@ -284,22 +287,44 @@ export function parseWpCliList(stdout) {
   throw new Error('WP-CLI no devolvió la lista');
 }
 
-const wpCliList = async (server, siteId, what) =>
-  parseWpCliList(
-    await wpToolkit(server, [
-      '--wp-cli',
-      '-instance-id',
-      String(siteId),
-      '--',
-      what,
-      'list',
-      '--format=json',
-      '--fields=name,title,status,version',
-      // Solo se leen las versiones: no hace falta ejecutar el código de los plugins ni del tema
-      '--skip-plugins',
-      '--skip-themes',
-    ]),
-  );
+/**
+ * WP-CLI anteriores a la 2.5 no conocen --skip-update-check. Si lo rechazan, se pide la lista sin él
+ * (y sin preguntar más en este proceso).
+ */
+let skipUpdateCheck = true;
+export const resetWpCliSupport = () => {
+  skipUpdateCheck = true;
+};
+
+const listArgs = (siteId, what) => [
+  '--wp-cli',
+  '-instance-id',
+  String(siteId),
+  '--',
+  what,
+  'list',
+  '--format=json',
+  '--fields=name,title,status,version,update,update_version',
+  // Solo se leen las versiones: no hace falta ejecutar el código de los plugins ni del tema
+  '--skip-plugins',
+  '--skip-themes',
+  // Las actualizaciones se leen de lo que WordPress ya comprobó. Sin esto, WP-CLI borra esa lista y la
+  // vuelve a pedir sin los plugins cargados, y se pierden los avisos de los plugins de pago (Divi, etc.)
+  ...(skipUpdateCheck ? ['--skip-update-check'] : []),
+];
+
+async function wpCliList(server, siteId, what) {
+  try {
+    return parseWpCliList(await wpToolkit(server, listArgs(siteId, what)));
+  } catch (err) {
+    if (!skipUpdateCheck || !/skip-update-check/.test(err.message)) throw err;
+    skipUpdateCheck = false;
+    return parseWpCliList(await wpToolkit(server, listArgs(siteId, what)));
+  }
+}
+
+/** Campo `update` de WP-CLI: available (hay versión nueva), unavailable (no se puede instalar: PHP o WordPress viejos) o none */
+const updateOf = (p) => (p.update === 'available' || p.update === 'unavailable' ? p.update : null);
 
 /** WordPress, plugins y temas de una instalación (lanza si WP-CLI falla) */
 export async function fetchSiteSoftware(server, site) {
@@ -307,7 +332,10 @@ export async function fetchSiteSoftware(server, site) {
   if (site.version) software.push({ type: 'core', slug: 'wordpress', name: 'WordPress', version: site.version, status: 'active' });
   for (const what of ['plugin', 'theme']) {
     for (const p of await wpCliList(server, site.id, what)) {
-      software.push({ type: what, slug: p.name, name: p.title || p.name, version: p.version || null, status: p.status || null });
+      const item = { type: what, slug: p.name, name: p.title || p.name, version: p.version || null, status: p.status || null };
+      const update = updateOf(p);
+      if (update) Object.assign(item, { update, updateVersion: p.update_version ? String(p.update_version) : null });
+      software.push(item);
     }
   }
   return software;
@@ -344,12 +372,32 @@ function fixFor(vuln, version) {
 }
 
 /**
+ * Plugins y temas con versión nueva, según la última comprobación de WordPress: primero los activos y,
+ * dentro, por nombre. `unavailable` = hay versión nueva pero exige un PHP o un WordPress más recientes.
+ * @returns {Array<{ type, slug, name, version, updateVersion, status, available }>}
+ */
+export function pendingUpdates(software) {
+  return software
+    .filter((sw) => sw.update === 'available' || sw.update === 'unavailable')
+    .map(({ type, slug, name, version, updateVersion, status, update }) => ({
+      type,
+      slug,
+      name,
+      version,
+      updateVersion: updateVersion ?? null,
+      status,
+      available: update === 'available',
+    }))
+    .sort((a, b) => Number(a.status === 'inactive') - Number(b.status === 'inactive') || a.name.localeCompare(b.name, 'es'));
+}
+
+/**
  * Cruza el inventario con la base: de cada instalación, los programas con fallos conocidos.
- * @returns {Array} sitios con { items: [{ type, slug, name, version, status, fixedIn, unpatched, vulns }] }
+ * @returns {Array} sitios con { items: [{ type, slug, name, version, status, fixedIn, unpatched, vulns }], updates }
  */
 export function matchInventory(sites, index) {
   return sites.map((site) => {
-    if (!site.ok) return { ...site, software: undefined, checked: 0, items: [] };
+    if (!site.ok) return { ...site, software: undefined, checked: 0, items: [], updates: [] };
     const items = [];
     for (const sw of site.software) {
       if (!sw.version) continue;
@@ -371,7 +419,7 @@ export function matchInventory(sites, index) {
       });
     }
     items.sort((a, b) => worse(b.vulns[0], a.vulns[0]));
-    return { ...site, software: undefined, checked: site.software.length, items };
+    return { ...site, software: undefined, checked: site.software.length, items, updates: pendingUpdates(site.software) };
   });
 }
 

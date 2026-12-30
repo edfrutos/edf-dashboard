@@ -6,6 +6,7 @@ import { DomainsTable } from '@/components/dashboard/DomainsTable';
 import { MetricsHistoryCard } from '@/components/dashboard/MetricsHistoryCard';
 import { ActivityLogCard } from '@/components/dashboard/ActivityLogCard';
 import { LogsCard } from '@/components/dashboard/LogsCard';
+import { UpdatesCard } from '@/components/dashboard/UpdatesCard';
 import { CustomizeDashboardDialog } from '@/components/dashboard/CustomizeDashboardDialog';
 import { mockDomains, mockServerStats } from '@/data/mockData';
 import { useDomains, useServerStats, useForceMockData } from '@/api/queries';
@@ -136,6 +137,8 @@ export default function Index() {
         );
       case 'server':
         return serverLoading ? <Spinner /> : <ServerStatus stats={displayStats} />;
+      case 'updates':
+        return <UpdatesCard />;
       case 'history':
         return <MetricsHistoryCard />;
       case 'activity':

@@ -4,7 +4,7 @@
  * por defecto, así que añadir o quitar widgets en el futuro no rompe disposiciones antiguas.
  */
 
-export type WidgetId = 'stats' | 'domains' | 'server' | 'history' | 'activity' | 'logs';
+export type WidgetId = 'stats' | 'domains' | 'server' | 'updates' | 'history' | 'activity' | 'logs';
 
 /** Ancho en la rejilla de 3 columnas (en pantallas pequeñas todos ocupan el ancho completo) */
 export type WidgetSize = 'third' | 'two-thirds' | 'full';
@@ -32,6 +32,7 @@ export const WIDGETS: Record<WidgetId, WidgetDefinition> = {
   stats: { id: 'stats', title: 'Resumen', description: 'Dominios, certificados SSL, alertas y ancho de banda', sizes: ['full'] },
   domains: { id: 'domains', title: 'Dominios', description: 'Tarjetas o tabla con todos los dominios', sizes: ['two-thirds', 'full'] },
   server: { id: 'server', title: 'Estado del servidor', description: 'CPU, RAM, disco, uptime y servicios', sizes: ['third', 'two-thirds', 'full'] },
+  updates: { id: 'updates', title: 'Actualizaciones de WordPress', description: 'Plugins y temas con versión nueva en cada web', sizes: ['third', 'two-thirds', 'full'] },
   history: { id: 'history', title: 'Histórico', description: 'CPU, RAM y disco de las últimas 24 h o 7 días', sizes: ['third', 'two-thirds', 'full'] },
   activity: { id: 'activity', title: 'Actividad reciente', description: 'Últimas acciones del Registro de acciones de Plesk', sizes: ['two-thirds', 'full'] },
   logs: { id: 'logs', title: 'Registros del servidor', description: 'Final de los ficheros de log (errores y avisos)', sizes: ['two-thirds', 'full'] },
@@ -43,12 +44,13 @@ export const SIZE_LABELS: Record<WidgetSize, string> = {
   full: 'Ancho completo',
 };
 
-/** Igual que el panel antes de ser personalizable; los widgets de /servidor, disponibles pero ocultos */
+/** Igual que el panel antes de ser personalizable, más las actualizaciones; los widgets de /servidor, disponibles pero ocultos */
 export const DEFAULT_LAYOUT: DashboardLayout = {
   widgets: [
     { id: 'stats', visible: true, size: 'full' },
     { id: 'domains', visible: true, size: 'two-thirds' },
     { id: 'server', visible: true, size: 'third' },
+    { id: 'updates', visible: true, size: 'full' },
     { id: 'history', visible: false, size: 'full' },
     { id: 'activity', visible: false, size: 'full' },
     { id: 'logs', visible: false, size: 'full' },

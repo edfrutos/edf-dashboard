@@ -1,4 +1,4 @@
-import type { VulnRating, WordPressSite, WordPressVulnerableItem } from '@/types/domain';
+import type { VulnRating, WordPressSite, WordPressUpdate, WordPressVulnerableItem } from '@/types/domain';
 
 export const RATING_LABEL: Record<VulnRating, string> = {
   Critical: 'Crítica',
@@ -54,3 +54,49 @@ export function sortSites(sites: WordPressSite[]): WordPressSite[] {
   const weight = (s: WordPressSite) => Math.max(-1, ...s.items.map((i) => RATING_ORDER[worstRating(i) ?? 'None']));
   return sites.filter((s) => !s.ok || s.items.length > 0).sort((a, b) => weight(b) - weight(a) || a.host.localeCompare(b.host));
 }
+
+/* ---------- Actualizaciones pendientes ---------- */
+
+export interface UpdatesSummary {
+  /** Webs que se pudieron leer */
+  sites: number;
+  /** Webs con algo que actualizar */
+  withUpdates: number;
+  /** Actualizaciones instalables (sin contar las que exigen un PHP o WordPress más nuevos) */
+  available: number;
+  /** Las que exigen un PHP o un WordPress más recientes */
+  blocked: number;
+  /** Las instalables en plugins o temas activos */
+  active: number;
+}
+
+const isInactive = (u: WordPressUpdate) => u.status === 'inactive';
+
+export function summarizeUpdates(sites: WordPressSite[]): UpdatesSummary {
+  const summary: UpdatesSummary = { sites: 0, withUpdates: 0, available: 0, blocked: 0, active: 0 };
+  for (const site of sites) {
+    if (!site.ok) continue;
+    summary.sites++;
+    const updates = site.updates ?? [];
+    if (updates.length > 0) summary.withUpdates++;
+    for (const u of updates) {
+      if (!u.available) summary.blocked++;
+      else {
+        summary.available++;
+        if (!isInactive(u)) summary.active++;
+      }
+    }
+  }
+  return summary;
+}
+
+/** Webs con actualizaciones, primero las que tienen más pendientes en lo activo */
+export function sitesWithUpdates(sites: WordPressSite[]): WordPressSite[] {
+  const weight = (s: WordPressSite) => (s.updates ?? []).filter((u) => !isInactive(u)).length;
+  return sites
+    .filter((s) => s.ok && (s.updates?.length ?? 0) > 0)
+    .sort((a, b) => weight(b) - weight(a) || (b.updates?.length ?? 0) - (a.updates?.length ?? 0) || a.host.localeCompare(b.host));
+}
+
+/** ¿Trae la comprobación guardada datos de actualizaciones? (las anteriores a esta función no) */
+export const hasUpdateData = (sites: WordPressSite[]) => sites.some((s) => s.ok && Array.isArray(s.updates));

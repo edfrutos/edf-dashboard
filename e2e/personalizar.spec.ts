@@ -10,9 +10,9 @@ test.describe('Panel personalizable', () => {
 
   const widgets = (page: import('@playwright/test').Page) => page.locator('[data-widget]');
 
-  test('por defecto muestra resumen, dominios y servidor', async ({ page }) => {
-    await expect(widgets(page)).toHaveCount(3);
-    expect(await widgets(page).evaluateAll((els) => els.map((e) => e.getAttribute('data-widget')))).toEqual(['stats', 'domains', 'server']);
+  test('por defecto muestra resumen, dominios, servidor y actualizaciones', async ({ page }) => {
+    await expect(widgets(page)).toHaveCount(4);
+    expect(await widgets(page).evaluateAll((els) => els.map((e) => e.getAttribute('data-widget')))).toEqual(['stats', 'domains', 'server', 'updates']);
   });
 
   test('añade el histórico, oculta el servidor y lo recuerda al recargar', async ({ page }) => {
@@ -23,18 +23,18 @@ test.describe('Panel personalizable', () => {
     await page.getByRole('button', { name: 'Listo' }).click();
 
     const order = () => widgets(page).evaluateAll((els) => els.map((e) => e.getAttribute('data-widget')));
-    expect(await order()).toEqual(['stats', 'domains', 'history']);
+    expect(await order()).toEqual(['stats', 'domains', 'history', 'updates']);
     await expect(page.getByRole('region', { name: 'Histórico de CPU' })).toBeVisible();
 
     await page.reload();
     await expect(page.getByRole('region', { name: 'Histórico de CPU' })).toBeVisible();
-    expect(await order()).toEqual(['stats', 'domains', 'history']);
+    expect(await order()).toEqual(['stats', 'domains', 'history', 'updates']);
 
     // Restablecer vuelve al panel de siempre
     await page.getByRole('button', { name: 'Personalizar' }).click();
     await page.getByRole('button', { name: 'Restablecer' }).click();
     await page.getByRole('button', { name: 'Listo' }).click();
-    expect(await order()).toEqual(['stats', 'domains', 'server']);
+    expect(await order()).toEqual(['stats', 'domains', 'server', 'updates']);
   });
 
   test('recuerda la vista de tabla de los dominios', async ({ page }) => {

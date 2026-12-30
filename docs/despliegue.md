@@ -343,6 +343,8 @@ Cómo funciona:
 2. **Base de fallos:** descarga entera la base pública de [Wordfence Intelligence](https://www.wordfence.com/threat-intel/) y la compara en el propio servidor. A Wordfence no le llega qué webs ni qué plugins tienes.
 3. Lo hace **cada 12 h** (la primera, 10 minutos después de arrancar) y con el botón **Comprobar ahora**. El último resultado se guarda en `data/wordpress.json`, y la lista de plugins de cada web en `data/wordpress-inventory.json` (la usa la tarjeta **Plugins y temas de WordPress**).
 
+La misma lista trae qué plugins y temas tienen **versión nueva**, que el panel principal muestra en el widget **Actualizaciones de WordPress**. Es lo que cada WordPress comprobó la última vez (lo hace solo dos veces al día): el panel no fuerza otra comprobación, porque con los plugins sin cargar se perderían los avisos de los de pago, como Divi.
+
 WP Toolkit tiene su propio escáner, pero no lo ofrece ni por su línea de comandos ni por su API, así que el panel no puede leerlo.
 
 **Activarlo:**

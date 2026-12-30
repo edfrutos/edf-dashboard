@@ -16,12 +16,12 @@ const ids = (layout = DEFAULT_LAYOUT) => layout.widgets.map((w) => w.id);
 describe('sanitizeLayout', () => {
   it('sin datos devuelve la disposición por defecto (la del panel de siempre)', () => {
     expect(sanitizeLayout(null)).toEqual(DEFAULT_LAYOUT);
-    expect(DEFAULT_LAYOUT.widgets.filter((w) => w.visible).map((w) => w.id)).toEqual(['stats', 'domains', 'server']);
+    expect(DEFAULT_LAYOUT.widgets.filter((w) => w.visible).map((w) => w.id)).toEqual(['stats', 'domains', 'server', 'updates']);
   });
 
   it('conserva orden y preferencias, y añade al final los widgets que falten', () => {
     const layout = sanitizeLayout({ widgets: [{ id: 'server', visible: true, size: 'full' }, { id: 'stats', visible: false, size: 'full' }] });
-    expect(ids(layout)).toEqual(['server', 'stats', 'domains', 'history', 'activity', 'logs']);
+    expect(ids(layout)).toEqual(['server', 'stats', 'domains', 'updates', 'history', 'activity', 'logs']);
     expect(layout.widgets[0]).toEqual({ id: 'server', visible: true, size: 'full' });
     expect(layout.widgets[1].visible).toBe(false);
   });

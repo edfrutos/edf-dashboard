@@ -14,6 +14,8 @@ import {
   matchInventory,
   parseInstallations,
   parseWpCliList,
+  pendingUpdates,
+  resetWpCliSupport,
 } from '../services/wordpress.js';
 import { AlertTracker, evaluateWordPress, formatAlertMessage } from '../services/alerts.js';
 import { AlertMonitor } from '../services/alertMonitor.js';
@@ -169,9 +171,14 @@ describe('inventario con WP Toolkit', () => {
       if (params.includes('--list')) return { code: 0, stdout: LIST_OUTPUT, stderr: '' };
       const id = params[params.indexOf('-instance-id') + 1];
       const what = params[params.indexOf('--') + 1];
-      expect(params).toEqual(expect.arrayContaining(['--skip-plugins', '--skip-themes', '--format=json']));
+      expect(params).toEqual(
+        expect.arrayContaining(['--skip-plugins', '--skip-themes', '--skip-update-check', '--format=json', '--fields=name,title,status,version,update,update_version']),
+      );
       if (id === '12') return { code: 1, stdout: '', stderr: 'Error: Error establishing a database connection' };
-      const list = what === 'plugin' ? [{ name: 'wp-rocket', title: 'WP Rocket', status: 'inactive', version: '3.21.2' }] : [{ name: 'astra', title: 'Astra', status: 'active', version: '4.0' }];
+      const list =
+        what === 'plugin'
+          ? [{ name: 'wp-rocket', title: 'WP Rocket', status: 'inactive', version: '3.21.2', update: 'available', update_version: '3.24.4' }]
+          : [{ name: 'astra', title: 'Astra', status: 'active', version: '4.0', update: 'none', update_version: '' }];
       return { code: 0, stdout: JSON.stringify(list), stderr: '' };
     });
     const sites = await fetchInventory(server);
@@ -183,12 +190,29 @@ describe('inventario con WP Toolkit', () => {
     ]);
     expect(sites[0].software).toEqual([
       { type: 'core', slug: 'wordpress', name: 'WordPress', version: '7.2', status: 'active' },
-      { type: 'plugin', slug: 'wp-rocket', name: 'WP Rocket', version: '3.21.2', status: 'inactive' },
+      { type: 'plugin', slug: 'wp-rocket', name: 'WP Rocket', version: '3.21.2', status: 'inactive', update: 'available', updateVersion: '3.24.4' },
       { type: 'theme', slug: 'astra', name: 'Astra', version: '4.0', status: 'active' },
     ]);
     expect(sites[1].error).toBe('WP Toolkit: Error: Error establishing a database connection');
     // Sin versión de WordPress conocida no se añade el núcleo
     expect(sites[2].software.some((s) => s.type === 'core')).toBe(false);
+  });
+
+  it('con un WP-CLI que no conoce --skip-update-check, repite la lista sin él', async () => {
+    resetWpCliSupport();
+    const seen = [];
+    runPleskCli.mockImplementation(async (_s, _c, params) => {
+      if (params.includes('--list')) return { code: 0, stdout: LIST_OUTPUT.split('\n').slice(0, 4).join('\n'), stderr: '' };
+      seen.push(params.includes('--skip-update-check'));
+      if (params.includes('--skip-update-check')) return { code: 1, stdout: '', stderr: 'Error: Parameter errors:\n unknown --skip-update-check parameter' };
+      return { code: 0, stdout: '[]', stderr: '' };
+    });
+    const sites = await fetchInventory({});
+    expect(sites.every((s) => s.ok)).toBe(true);
+    // Lo intenta una vez y, desde entonces, ya no lo pide
+    expect(seen[0]).toBe(true);
+    expect(seen.slice(1).every((v) => v === false)).toBe(true);
+    resetWpCliSupport();
   });
 
   it('si --list falla, falla todo el inventario', async () => {
@@ -207,11 +231,11 @@ const SITES = [
     ok: true,
     software: [
       { type: 'core', slug: 'wordpress', name: 'WordPress', version: '7.2', status: 'active' },
-      { type: 'plugin', slug: 'wp-rocket', name: 'WP Rocket', version: '3.21.2', status: 'inactive' },
-      { type: 'plugin', slug: 'ARMember', name: 'ARMember', version: '7.8', status: 'active' },
+      { type: 'plugin', slug: 'wp-rocket', name: 'WP Rocket', version: '3.21.2', status: 'inactive', update: 'available', updateVersion: '3.24.4' },
+      { type: 'plugin', slug: 'ARMember', name: 'ARMember', version: '7.8', status: 'active', update: 'unavailable', updateVersion: '8.0' },
       { type: 'plugin', slug: 'abandonado', name: 'Abandonado', version: '1.0', status: 'active' },
       { type: 'plugin', slug: 'sin-version', name: 'Sin versión', version: null, status: 'active' },
-      { type: 'theme', slug: 'astra', name: 'Astra', version: '4.0', status: 'active' },
+      { type: 'theme', slug: 'astra', name: 'Astra', version: '4.0', status: 'active', update: 'available', updateVersion: '4.1' },
     ],
   },
   { id: 12, url: 'https://ejemplo.es', host: 'ejemplo.es', name: 'Blog', version: '6.9', ok: false, error: 'sin base de datos', software: [] },
@@ -238,7 +262,23 @@ describe('matchInventory', () => {
       link: 'https://www.wordfence.com/threat-intel/vulnerabilities/id/a1',
       published: '2026-11-23 00:00:00',
     });
-    expect(broken).toMatchObject({ id: 12, ok: false, error: 'sin base de datos', items: [], checked: 0 });
+    expect(broken).toMatchObject({ id: 12, ok: false, error: 'sin base de datos', items: [], checked: 0, updates: [] });
+  });
+
+  it('da también las actualizaciones pendientes de cada web, primero las de lo activo', async () => {
+    const [site] = matchInventory(SITES, new Map());
+    expect(site.items).toEqual([]);
+    expect(site.updates).toEqual([
+      { type: 'plugin', slug: 'ARMember', name: 'ARMember', version: '7.8', updateVersion: '8.0', status: 'active', available: false },
+      { type: 'theme', slug: 'astra', name: 'Astra', version: '4.0', updateVersion: '4.1', status: 'active', available: true },
+      { type: 'plugin', slug: 'wp-rocket', name: 'WP Rocket', version: '3.21.2', updateVersion: '3.24.4', status: 'inactive', available: true },
+    ]);
+  });
+});
+
+describe('pendingUpdates', () => {
+  it('sin el campo update (listas guardadas antes) no hay nada pendiente', () => {
+    expect(pendingUpdates([{ type: 'plugin', slug: 'a', name: 'A', version: '1', status: 'active' }])).toEqual([]);
   });
 });
 

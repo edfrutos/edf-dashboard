@@ -20,6 +20,7 @@ Documento de seguimiento del proyecto: funcionalidad, estado actual y tareas pen
 | **Avisos** | Campana en el panel, y mensajes por Telegram y correo aunque nadie lo tenga abierto |
 | **Varios servidores** | Otros Plesk añadidos desde Configuración, con selector en el menú |
 | **Vulnerabilidades de WordPress** | Plugins, temas y WordPress de WP Toolkit cruzados con Wordfence Intelligence; avisos de lo crítico y alto |
+| **Actualizaciones de WordPress** | Widget del panel principal con los plugins y temas que tienen versión nueva en cada web (de la misma revisión cada 12 h) |
 | **Plugins y temas de WordPress** | Buscar en qué webs está un plugin o tema y actualizarlo en todas con un ZIP subido desde el navegador (solo el servidor del panel); los temas no se activan nunca |
 | **App instalable (PWA)** | Con los últimos datos guardados sin conexión; adaptada a móvil |
 | **Panel personalizable** | Widgets visibles, orden y ancho, por navegador |
@@ -332,6 +333,7 @@ edf-dashboard/
 | 2026-12-20 | Varios servidores Plesk: se añaden en Configuración, con selector en el menú, e histórico y avisos de cada uno (`server/services/servers.js`) |
 | 2026-12-20 | Despliegue: hasta dos reintentos desde otra máquina si SSH no llega a conectar (`deploy-attempt.yml`) |
 | 2026-12-20 | `PLESK_PUBLIC_URL`: los enlaces a Plesk y el comando SSH ya no usan `localhost` cuando el panel está en el propio servidor |
+| 2026-12-30 | Widget **Actualizaciones de WordPress** en el panel principal: plugins y temas con versión nueva en cada web, según la última comprobación de cada WordPress. La lista ya no fuerza esa comprobación (`--skip-update-check`), que borraba los avisos de actualización de los plugins de pago |
 | 2026-12-22 | Tarjeta **Plugins de WordPress**: lo mismo que el script desde el panel, con subida del ZIP, confirmación escribiendo el slug y aviso por Telegram y correo (`server/services/wpPlugins.js`) |
 | 2026-12-22 | La tarjeta busca y actualiza también **temas** (Divi): `wp theme install --force`, sin activarlos nunca |
 | 2026-12-22 | `scripts/wp-plugin-update.sh`: busca un plugin en todas las webs de WP Toolkit y lo actualiza con un ZIP ([guía](docs/actualizar-plugins.md)) |
@@ -357,4 +359,4 @@ edf-dashboard/
 
 ### Última actualización
 
-22 de diciembre de 2026 — Plugins de WordPress: buscar y actualizar con un ZIP desde el panel. Antes: vulnerabilidades de WordPress (WP Toolkit + Wordfence). Antes: varios servidores, avisos por Telegram y correo con historial, bloqueo por intentos, móvil, logo nuevo, reintentos del despliegue y `PLESK_PUBLIC_URL`.
+30 de diciembre de 2026 — Actualizaciones de WordPress en el panel principal. Antes: plugins de WordPress: buscar y actualizar con un ZIP desde el panel. Antes: vulnerabilidades de WordPress (WP Toolkit + Wordfence). Antes: varios servidores, avisos por Telegram y correo con historial, bloqueo por intentos, móvil, logo nuevo, reintentos del despliegue y `PLESK_PUBLIC_URL`.
