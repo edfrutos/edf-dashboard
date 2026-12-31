@@ -3,7 +3,17 @@
  * certificados cada pocas horas, decide qué contar (AlertTracker) y lo envía por los canales.
  */
 import os from 'os';
-import { AlertTracker, evaluateServer, evaluateSsl, evaluateWordPress, formatAlertMessage, getAlertSettings } from './alerts.js';
+import {
+  AlertTracker,
+  evaluateServer,
+  evaluateSsl,
+  evaluateWordPress,
+  evaluateWordPressSites,
+  formatAlertMessage,
+  formatUpdates,
+  getAlertSettings,
+  mergeEvaluations,
+} from './alerts.js';
 import { AlertHistory } from './alertHistory.js';
 import { sendToAll } from './notifiers.js';
 
@@ -59,10 +69,28 @@ export class AlertMonitor {
     );
   }
 
-  /** Resultado de WordPressScanner: si la comprobación falló no se sabe nada nuevo y todo sigue como estaba */
+  /**
+   * Resultado de WordPressScanner. Si no se pudo leer ni la lista de webs, todo sigue como estaba; si solo
+   * faltó la base de fallos (ok: false con `sites`), se cuenta lo demás: webs con errores y actualizaciones.
+   */
   handleWordPressResult(result) {
-    if (!result?.ok) return Promise.resolve();
-    return this.serial(() => this.dispatch(this.tracker.update(evaluateWordPress(result, this.tracker.list()))));
+    if (!Array.isArray(result?.sites)) return Promise.resolve();
+    return this.serial(async () => {
+      const active = this.tracker.list();
+      const evaluations = [evaluateWordPressSites(result, active)];
+      if (result.ok) evaluations.unshift(evaluateWordPress(result, active));
+      await this.dispatch(this.tracker.update(mergeEvaluations(evaluations)));
+      if (this.settings.wpUpdates) await this.notifyUpdates(result.sites);
+    });
+  }
+
+  /** Cada actualización se cuenta una vez; si el mensaje no llega, se reintenta en la siguiente revisión */
+  async notifyUpdates(sites) {
+    const fresh = this.tracker.newUpdates(sites);
+    if (fresh.length === 0) return;
+    const { title, lines } = formatUpdates(fresh);
+    const results = await this.sendNotice(title, lines);
+    if (results?.some((r) => r.ok)) this.tracker.markUpdatesSent(fresh);
   }
 
   checkSsl() {

@@ -17,7 +17,7 @@ import {
   pendingUpdates,
   resetWpCliSupport,
 } from '../services/wordpress.js';
-import { AlertTracker, evaluateWordPress, formatAlertMessage } from '../services/alerts.js';
+import { AlertTracker, evaluateWordPress, evaluateWordPressSites, formatAlertMessage, formatUpdates, getAlertSettings } from '../services/alerts.js';
 import { AlertMonitor } from '../services/alertMonitor.js';
 
 vi.mock('../services/plesk.js', () => ({ runPleskCli: vi.fn() }));
@@ -171,6 +171,16 @@ describe('inventario con WP Toolkit', () => {
       if (params.includes('--list')) return { code: 0, stdout: LIST_OUTPUT, stderr: '' };
       const id = params[params.indexOf('-instance-id') + 1];
       const what = params[params.indexOf('--') + 1];
+      if (what === 'transient') {
+        // Se lee lo guardado: nada de forzar otra comprobación
+        expect(params.slice(params.indexOf('--') + 1)).toEqual(['transient', 'get', expect.any(String), '--network', '--format=json', '--skip-plugins', '--skip-themes']);
+        // La web 13 no tiene nada guardado
+        if (id === '13') return { code: 0, stdout: '', stderr: 'Warning: Transient is not set.' };
+        const saved = params.includes('update_core')
+          ? { updates: [{ response: 'upgrade', version: '7.2.1' }, { response: 'autoupdate', version: '7.2.2' }, { response: 'latest', version: '7.3' }], last_checked: 1 }
+          : { last_checked: 1798000000, response: {} };
+        return { code: 0, stdout: `PHP Notice: algo\n${JSON.stringify(saved)}\n`, stderr: '' };
+      }
       expect(params).toEqual(
         expect.arrayContaining(['--skip-plugins', '--skip-themes', '--skip-update-check', '--format=json', '--fields=name,title,status,version,update,update_version']),
       );
@@ -189,11 +199,12 @@ describe('inventario con WP Toolkit', () => {
       [13, true],
     ]);
     expect(sites[0].software).toEqual([
-      { type: 'core', slug: 'wordpress', name: 'WordPress', version: '7.2', status: 'active' },
+      { type: 'core', slug: 'wordpress', name: 'WordPress', version: '7.2', status: 'active', update: 'available', updateVersion: '7.2.2' },
       { type: 'plugin', slug: 'wp-rocket', name: 'WP Rocket', version: '3.21.2', status: 'inactive', update: 'available', updateVersion: '3.24.4' },
       { type: 'theme', slug: 'astra', name: 'Astra', version: '4.0', status: 'active' },
     ]);
     expect(sites[1].error).toBe('WP Toolkit: Error: Error establishing a database connection');
+    expect(sites.map((s) => s.updatesCheckedAt)).toEqual([1798000000000, undefined, null]);
     // Sin versión de WordPress conocida no se añade el núcleo
     expect(sites[2].software.some((s) => s.type === 'core')).toBe(false);
   });
@@ -213,6 +224,18 @@ describe('inventario con WP Toolkit', () => {
     expect(seen[0]).toBe(true);
     expect(seen.slice(1).every((v) => v === false)).toBe(true);
     resetWpCliSupport();
+  });
+
+  it('si no se puede leer la última comprobación, la web sigue siendo válida', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    runPleskCli.mockImplementation(async (_s, _c, params) => {
+      if (params.includes('--list')) return { code: 0, stdout: LIST_OUTPUT, stderr: '' };
+      if (params.includes('transient')) return { code: 1, stdout: '', stderr: 'Error: no' };
+      return { code: 0, stdout: '[]', stderr: '' };
+    });
+    const sites = await fetchInventory({});
+    expect(sites.every((s) => s.ok && s.updatesCheckedAt === undefined)).toBe(true);
+    vi.restoreAllMocks();
   });
 
   it('si --list falla, falla todo el inventario', async () => {
@@ -344,6 +367,37 @@ describe('WordPressScanner', () => {
     expect(scanner.status().sites).toHaveLength(2);
   });
 
+  it('si solo falla Wordfence, actualiza lo demás y conserva las vulnerabilidades', async () => {
+    let now = NOW;
+    let down = false;
+    const chunks = feedOf();
+    const feed = new VulnFeed({
+      apiKey: 'K',
+      cacheMs: 0,
+      fetchChunks: (key) => {
+        if (down) throw new Error('Wordfence respondió 503');
+        return chunks(key);
+      },
+    });
+    const later = [{ ...SITES[0], software: SITES[0].software.map((s) => (s.slug === 'astra' ? { ...s, updateVersion: '4.2' } : s)) }, SITES[1]];
+    const inventory = vi.fn().mockResolvedValueOnce(SITES).mockResolvedValueOnce(later);
+    const scanner = make({ fetchInventory: inventory, feed, now: () => now });
+    const first = await scanner.scan();
+    now += 1000;
+    down = true;
+    const second = await scanner.scan();
+    expect(second).toMatchObject({ ok: false, error: 'Wordfence respondió 503' });
+    const status = scanner.status();
+    expect(status).toMatchObject({ lastScanAt: NOW, updatesAt: now, error: { at: now } });
+    expect(status.sites[0].items).toEqual(first.sites[0].items);
+    expect(status.sites[0].updates.find((u) => u.slug === 'astra').updateVersion).toBe('4.2');
+
+    // Si nunca se pudo comparar, no se guarda: parecería que no hay vulnerabilidades
+    const fresh = make({ feed, file: null });
+    expect((await fresh.scan()).sites).toHaveLength(2);
+    expect(fresh.status()).toMatchObject({ lastScanAt: null, sites: null });
+  });
+
   it('sin clave no arranca', async () => {
     const scanner = make({ feed: new VulnFeed({ apiKey: '' }) });
     expect(await scanner.start()).toBe(false);
@@ -451,7 +505,66 @@ describe('evaluateWordPress', () => {
   });
 });
 
+describe('evaluateWordPressSites', () => {
+  it('avisa de las webs que no se pueden leer y las cierra cuando vuelven', async () => {
+    const tracker = new AlertTracker({ now: () => NOW });
+    const first = tracker.update(evaluateWordPressSites({ sites: SITES }, tracker.list()));
+    expect(first).toMatchObject([{ type: 'trigger', key: 'wpsite:12', title: 'WordPress con errores: ejemplo.es', detail: 'no se pudo revisar · sin base de datos' }]);
+    tracker.markSent(first);
+    const fixed = [SITES[0], { ...SITES[1], ok: true }];
+    expect(tracker.update(evaluateWordPressSites({ sites: fixed }, tracker.list()))).toMatchObject([{ type: 'resolve', key: 'wpsite:12', outcome: 'recovered' }]);
+  });
+});
+
+describe('formatUpdates', () => {
+  it('una línea por web, sin pasarse del límite de Telegram', () => {
+    const u = (n) => ({ name: `P${n}`, version: '1', updateVersion: '2' });
+    const many = Array.from({ length: 17 }, (_, i) => ({ host: `w${i}.es`, updates: [u(1)] }));
+    many[0].updates = Array.from({ length: 10 }, (_, i) => u(i));
+    const { title, lines } = formatUpdates(many);
+    expect(title).toBe('26 actualizaciones nuevas de WordPress');
+    expect(lines[0]).toMatch(/^⬆️ w0\.es: P0 1 → 2, .*P7 1 → 2 y 2 más$/);
+    expect(lines.at(-1)).toBe('…y en 2 webs más');
+  });
+});
+
 describe('AlertMonitor con WordPress', () => {
+  it('cuenta cada actualización una vez, reintenta si no llega y avisa de la versión siguiente', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'wp-upd-'));
+    const stateFile = path.join(dir, 'state.json');
+    const send = vi.fn().mockRejectedValueOnce(new Error('sin red')).mockResolvedValue();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const make = () => new AlertMonitor({ channels: [{ name: 'telegram', target: 'chat', send }], fetchDomains: vi.fn(), stateFile, now: () => NOW });
+    const site = { id: 1, host: 'a.es', ok: true, items: [], updates: [{ type: 'plugin', slug: 'x', name: 'X', version: '1', updateVersion: '2', available: true }, { type: 'plugin', slug: 'y', name: 'Y', version: '1', updateVersion: '2', available: false }] };
+    const monitor = make();
+    // También si solo faltó la base de fallos
+    await monitor.handleWordPressResult({ ok: false, error: 'Wordfence', sites: [site] });
+    await monitor.handleWordPressResult({ ok: true, sites: [site] });
+    await monitor.handleWordPressResult({ ok: true, sites: [site] });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][0].text).toContain('1 actualización nueva de WordPress:\n⬆️ a.es: X 1 → 2');
+    expect(send.mock.calls[1][0].text).not.toContain('Y 1');
+    await monitor.tracker.writing;
+
+    // Tras un reinicio no se repite, pero la versión siguiente sí se cuenta
+    const again = make();
+    await again.tracker.load();
+    await again.handleWordPressResult({ ok: true, sites: [site] });
+    expect(send).toHaveBeenCalledTimes(2);
+    await again.handleWordPressResult({ ok: true, sites: [{ ...site, updates: [{ ...site.updates[0], updateVersion: '3' }] }] });
+    expect(send).toHaveBeenCalledTimes(3);
+    await again.tracker.writing;
+    vi.restoreAllMocks();
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it('con ALERT_WP_UPDATES=0 no cuenta las actualizaciones', async () => {
+    const send = vi.fn().mockResolvedValue();
+    const monitor = new AlertMonitor({ channels: [{ name: 'telegram', target: 'chat', send }], fetchDomains: vi.fn(), settings: getAlertSettings({ ALERT_WP_UPDATES: '0' }) });
+    await monitor.handleWordPressResult({ ok: true, sites: [{ id: 1, host: 'a.es', ok: true, items: [], updates: [{ type: 'plugin', slug: 'x', name: 'X', available: true }] }] });
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('avisa con cada comprobación correcta e ignora las fallidas', async () => {
     const send = vi.fn().mockResolvedValue();
     const monitor = new AlertMonitor({ channels: [{ name: 'telegram', target: 'chat', send }], fetchDomains: vi.fn().mockResolvedValue([]), now: () => NOW });
@@ -460,12 +573,15 @@ describe('AlertMonitor con WordPress', () => {
     expect(monitor.status().wordpressChecks).toBe(true);
     await scanner.scan();
     await monitor.queue;
-    expect(send).toHaveBeenCalledTimes(1);
+    // Un mensaje con los problemas y otro con las actualizaciones
+    expect(send).toHaveBeenCalledTimes(2);
     expect(send.mock.calls[0][0].text).toContain('WP Rocket 3.21.2');
+    expect(send.mock.calls[0][0].text).toContain('WordPress con errores: ejemplo.es');
+    expect(send.mock.calls[1][0].text).toContain('Astra 4.0 → 4.1');
     await monitor.handleWordPressResult({ ok: false, error: 'x' });
     await monitor.queue;
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(monitor.tracker.list()).toHaveLength(3);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(monitor.tracker.list()).toHaveLength(4);
     monitor.stop();
   });
 

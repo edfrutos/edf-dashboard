@@ -256,6 +256,8 @@ El panel puede avisarte aunque nadie lo tenga abierto. Usa los datos que ya cons
 | SSL | Vencido, no confiable o que vence en ≤ `ALERT_SSL_DAYS` (14) días. Se comprueba cada 6 h; no cuenta los dominios de `PLESK_DOMAINS_EXPECTED_INACTIVE` | crítico o aviso |
 | Plesk no responde | Tres comprobaciones fallidas seguidas (15 min) | crítico |
 | WordPress vulnerable | Un plugin, tema o WordPress con un fallo conocido de gravedad crítica o alta. Se comprueba cada 12 h; necesita `WORDFENCE_API_KEY` (§9) | crítico o aviso |
+| WordPress con errores | WP Toolkit no puede leer una web (base de datos caída, error de PHP…). En la misma revisión de cada 12 h | aviso |
+| Actualizaciones de WordPress | Versiones nuevas de WordPress, plugins y temas que se pueden instalar, en un mensaje aparte. Cada una se cuenta una vez, sin recordatorios; `ALERT_WP_UPDATES=0` lo desactiva | informativo |
 
 - Cada comprobación manda **un solo mensaje** con lo nuevo y lo resuelto. Lo que siga pendiente se recuerda cada `ALERT_REMIND_HOURS` (24; `0` = nunca).
 - Al cerrarse un aviso, el mensaje dice por qué: **✅ Resuelto** si el problema se arregló («nginx vuelve a funcionar») y **🔕 Sin vigilar** si lo has excluido en el `.env` o ya no está en Plesk. Si falta el dato (Plesk no lo devuelve o no se pudo comprobar el certificado), el aviso sigue abierto.
@@ -343,7 +345,9 @@ Cómo funciona:
 2. **Base de fallos:** descarga entera la base pública de [Wordfence Intelligence](https://www.wordfence.com/threat-intel/) y la compara en el propio servidor. A Wordfence no le llega qué webs ni qué plugins tienes.
 3. Lo hace **cada 12 h** (la primera, 10 minutos después de arrancar) y con el botón **Comprobar ahora**. El último resultado se guarda en `data/wordpress.json`, y la lista de plugins de cada web en `data/wordpress-inventory.json` (la usa la tarjeta **Plugins y temas de WordPress**).
 
-La misma lista trae qué plugins y temas tienen **versión nueva**, que el panel principal muestra en el widget **Actualizaciones de WordPress**. Es lo que cada WordPress comprobó la última vez (lo hace solo dos veces al día): el panel no fuerza otra comprobación, porque con los plugins sin cargar se perderían los avisos de los de pago, como Divi.
+La misma revisión trae qué plugins y temas, y qué WordPress, tienen **versión nueva**, que el panel principal muestra en el widget **Actualizaciones de WordPress**. Es lo que cada WordPress comprobó la última vez (lo hace solo dos veces al día): el panel no fuerza otra comprobación, porque con los plugins sin cargar se perderían los avisos de los de pago, como Divi.
+
+El widget señala lo que puede faltar en esa lista: las webs que no se pudieron leer y las que llevan **más de dos días sin buscar actualizaciones** (suele ser WP-Cron parado, o un plugin que las desactiva). Límite conocido: un plugin de pago que solo añade su aviso mientras está cargado, sin guardarlo en WordPress, no aparece. Si falla la descarga de Wordfence, las actualizaciones se siguen leyendo y las vulnerabilidades se quedan como estaban.
 
 WP Toolkit tiene su propio escáner, pero no lo ofrece ni por su línea de comandos ni por su API, así que el panel no puede leerlo.
 

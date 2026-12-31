@@ -98,5 +98,12 @@ export function sitesWithUpdates(sites: WordPressSite[]): WordPressSite[] {
     .sort((a, b) => weight(b) - weight(a) || (b.updates?.length ?? 0) - (a.updates?.length ?? 0) || a.host.localeCompare(b.host));
 }
 
+/** WordPress busca actualizaciones dos veces al día: más de dos días sin hacerlo no es normal */
+const STALE_CHECK_MS = 48 * 60 * 60 * 1000;
+
+/** Webs cuya lista de actualizaciones puede estar anticuada, respecto a cuándo se leyeron */
+export const staleSites = (sites: WordPressSite[], readAt: number) =>
+  sites.filter((s) => s.ok && s.updatesCheckedAt !== undefined && (s.updatesCheckedAt === null || readAt - s.updatesCheckedAt > STALE_CHECK_MS));
+
 /** ¿Trae la comprobación guardada datos de actualizaciones? (las anteriores a esta función no) */
 export const hasUpdateData = (sites: WordPressSite[]) => sites.some((s) => s.ok && Array.isArray(s.updates));

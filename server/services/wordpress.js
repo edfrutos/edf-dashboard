@@ -9,7 +9,8 @@
  * WP Toolkit tiene su propio escáner, pero no lo expone ni por su línea de comandos ni por su API REST.
  *
  * De paso, la misma lista trae qué plugins y temas tienen versión nueva (`updates` de cada web), tal como
- * WordPress la comprobó la última vez: así se ve también en el panel principal.
+ * WordPress la comprobó la última vez: así se ve también en el panel principal. La del propio WordPress y la
+ * fecha de esa comprobación (`updatesCheckedAt`) salen de lo que guarda WordPress (sus «transients»).
  */
 import fs from 'fs/promises';
 import path from 'path';
@@ -350,6 +351,59 @@ export async function inspectSite(server, site) {
   }
 }
 
+/** Salida de `wp transient get … --format=json`: el objeto, o null si WordPress no lo tiene guardado */
+export function parseTransient(stdout) {
+  const lines = String(stdout).split('\n').map((l) => l.trim()).filter((l) => l.startsWith('{'));
+  for (const line of lines.reverse()) {
+    try {
+      return JSON.parse(line);
+    } catch {
+      /* no era el objeto */
+    }
+  }
+  return null;
+}
+
+/** Solo lee lo que WordPress guardó: `wp core check-update` forzaría otra comprobación */
+async function readTransient(server, siteId, name) {
+  const args = ['transient', 'get', name, '--network', '--format=json', '--skip-plugins', '--skip-themes'];
+  return parseTransient(await wpToolkit(server, ['--wp-cli', '-instance-id', String(siteId), '--', ...args]));
+}
+
+/** La versión más alta de WordPress que se ofrece por encima de la instalada, o null */
+export function coreUpdate(transient, version) {
+  const offers = Array.isArray(transient?.updates) ? transient.updates : Object.values(transient?.updates ?? {});
+  const versions = offers
+    .filter((o) => o?.response === 'upgrade' || o?.response === 'autoupdate')
+    .map((o) => String(o.version ?? o.current ?? ''))
+    .filter((v) => /^\d/.test(v) && compareVersions(v, version) > 0);
+  return versions.sort(compareVersions).at(-1) ?? null;
+}
+
+/**
+ * Añade a una instalación la actualización de WordPress y cuándo buscó actualizaciones por última vez
+ * (`updatesCheckedAt`; null = no consta que lo haya hecho). Si no se puede leer, la web sigue siendo válida.
+ */
+async function withUpdateChecks(server, site) {
+  const read = async (name) => {
+    try {
+      return await readTransient(server, site.id, name);
+    } catch (err) {
+      console.error(`[wordpress] ${site.host}: no se pudo leer ${name}: ${err.message}`);
+      return undefined;
+    }
+  };
+  const core = await read('update_core');
+  const plugins = await read('update_plugins');
+  const newVersion = site.version ? coreUpdate(core, site.version) : null;
+  const software = newVersion
+    ? site.software.map((sw) => (sw.type === 'core' ? { ...sw, update: 'available', updateVersion: newVersion } : sw))
+    : site.software;
+  if (plugins === undefined) return { ...site, software };
+  const seconds = Number(plugins?.last_checked);
+  return { ...site, software, updatesCheckedAt: seconds > 0 ? seconds * 1000 : null };
+}
+
 /**
  * Inventario de un servidor: cada instalación con su WordPress, plugins y temas. Si una instalación
  * falla, se marca con su error y se sigue con las demás.
@@ -357,7 +411,10 @@ export async function inspectSite(server, site) {
 export async function fetchInventory(server) {
   const sites = parseInstallations(await wpToolkit(server, ['--list']));
   const result = [];
-  for (const site of sites) result.push(await inspectSite(server, site));
+  for (const site of sites) {
+    const inspected = await inspectSite(server, site);
+    result.push(inspected.ok ? await withUpdateChecks(server, inspected) : inspected);
+  }
   return result;
 }
 
@@ -372,8 +429,8 @@ function fixFor(vuln, version) {
 }
 
 /**
- * Plugins y temas con versión nueva, según la última comprobación de WordPress: primero los activos y,
- * dentro, por nombre. `unavailable` = hay versión nueva pero exige un PHP o un WordPress más recientes.
+ * Lo que tiene versión nueva, según la última comprobación de WordPress: primero el propio WordPress, luego
+ * los plugins y temas activos y, dentro, por nombre. `unavailable` = hay versión nueva pero exige un PHP o un WordPress más recientes.
  * @returns {Array<{ type, slug, name, version, updateVersion, status, available }>}
  */
 export function pendingUpdates(software) {
@@ -388,7 +445,7 @@ export function pendingUpdates(software) {
       status,
       available: update === 'available',
     }))
-    .sort((a, b) => Number(a.status === 'inactive') - Number(b.status === 'inactive') || a.name.localeCompare(b.name, 'es'));
+    .sort((a, b) => Number(b.type === 'core') - Number(a.type === 'core') || Number(a.status === 'inactive') - Number(b.status === 'inactive') || a.name.localeCompare(b.name, 'es'));
 }
 
 /**
@@ -423,6 +480,12 @@ export function matchInventory(sites, index) {
   });
 }
 
+/** Sin la base de fallos: las webs con sus actualizaciones de ahora y las vulnerabilidades de la vez anterior */
+function keepVulnerabilities(sites, previous) {
+  const before = new Map((previous ?? []).map((s) => [s.id, s.items]));
+  return matchInventory(sites, new Map()).map((s) => (s.ok ? { ...s, items: before.get(s.id) ?? [] } : s));
+}
+
 /* ---------- Comprobación periódica ---------- */
 
 /**
@@ -439,6 +502,8 @@ export class WordPressScanner {
     this.firstDelayMs = firstDelayMs;
     this.listeners = new Set();
     this.lastScanAt = null;
+    /** Última lista de webs leída: posterior a lastScanAt si después falló solo la base de fallos */
+    this.updatesAt = null;
     this.lastError = null;
     this.sites = null;
     this.inflight = null;
@@ -469,18 +534,29 @@ export class WordPressScanner {
 
   async run() {
     let result;
+    let sites = null;
     try {
-      const sites = await this.fetchInventory();
+      sites = await this.fetchInventory();
       const keys = new Set(sites.flatMap((s) => s.software.map((sw) => softwareKey(sw.type, sw.slug))));
       const index = await this.feed.lookup(keys);
       result = { ok: true, at: this.now(), sites: matchInventory(sites, index) };
       this.sites = result.sites;
       this.lastScanAt = result.at;
+      this.updatesAt = result.at;
       this.lastError = null;
     } catch (err) {
       console.error('[wordpress] No se pudieron comprobar las vulnerabilidades:', err.message);
       result = { ok: false, at: this.now(), error: err.message };
       this.lastError = { at: result.at, message: err.message };
+      if (sites) {
+        // Falló solo la base de fallos: las actualizaciones y las webs que no se pueden leer sí se saben
+        result.sites = keepVulnerabilities(sites, this.sites);
+        // Sin ninguna comprobación completa no se guardan: parecería que no hay vulnerabilidades
+        if (this.lastScanAt !== null) {
+          this.sites = result.sites;
+          this.updatesAt = result.at;
+        }
+      }
     }
     this.save();
     for (const listener of this.listeners) {
@@ -535,6 +611,7 @@ export class WordPressScanner {
       configured: this.configured,
       scanning: !!this.inflight,
       lastScanAt: this.lastScanAt,
+      updatesAt: this.updatesAt,
       nextScanAt: this.nextScanAt,
       error: this.lastError && (this.lastScanAt === null || this.lastError.at > this.lastScanAt) ? this.lastError : null,
       sites: this.sites,
@@ -547,6 +624,7 @@ export class WordPressScanner {
       const data = JSON.parse(await fs.readFile(this.file, 'utf8'));
       if (Number.isFinite(data?.lastScanAt) && Array.isArray(data.sites)) {
         this.lastScanAt = data.lastScanAt;
+        this.updatesAt = Number.isFinite(data.updatesAt) ? data.updatesAt : data.lastScanAt;
         this.sites = data.sites;
       }
       if (Number.isFinite(data?.lastError?.at)) this.lastError = { at: data.lastError.at, message: String(data.lastError.message ?? '') };
@@ -559,7 +637,7 @@ export class WordPressScanner {
   save() {
     if (!this.file) return this.writing;
     const file = this.file;
-    const content = JSON.stringify({ version: 1, lastScanAt: this.lastScanAt, lastError: this.lastError, sites: this.sites });
+    const content = JSON.stringify({ version: 1, lastScanAt: this.lastScanAt, updatesAt: this.updatesAt, lastError: this.lastError, sites: this.sites });
     this.writing = this.writing.then(async () => {
       try {
         await fs.mkdir(path.dirname(file), { recursive: true });

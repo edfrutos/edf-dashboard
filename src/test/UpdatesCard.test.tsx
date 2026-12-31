@@ -71,7 +71,10 @@ describe('UpdatesCard', () => {
         site(4, 'roto.es', undefined, { ok: false, error: 'sin base de datos' }),
       ]),
     );
-    expect(await screen.findByText('2 actualizaciones en 2 webs (1 en plugins o temas activos), y 1 que exige un PHP o un WordPress más recientes.')).toBeInTheDocument();
+    expect(await screen.findByText('2 actualizaciones en 2 webs (1 en lo que está activo), y 1 que exige un PHP o un WordPress más recientes.')).toBeInTheDocument();
+    // La web que no se pudo leer se dice, en vez de darla por buena
+    expect(screen.getByText('No se pudo leer 1 web: no se sabe qué tiene pendiente.')).toBeInTheDocument();
+    expect(screen.getByText(/sin base de datos/)).toBeInTheDocument();
     const sections = screen.getAllByRole('region');
     expect(sections.map((s) => s.getAttribute('aria-label'))).toEqual(['mucho.es', 'poco.es']);
     expect(screen.getByText('WP Rocket')).toBeInTheDocument();
@@ -83,6 +86,42 @@ describe('UpdatesCard', () => {
   it('dice que todo está al día si no queda nada', async () => {
     renderCard(status([site(1, 'a.es', []), site(2, 'b.es', [])]));
     expect(await screen.findByText('Todo al día en 2 webs.')).toBeInTheDocument();
+  });
+
+  it('incluye el propio WordPress', async () => {
+    renderCard(status([site(1, 'a.es', [update('WordPress', '7.2', '7.2.1', { type: 'core' })])]));
+    expect(await screen.findByText('1 actualización en 1 web (1 en lo que está activo).')).toBeInTheDocument();
+  });
+
+  it('señala las webs que llevan días sin buscar actualizaciones y no las da por al día', async () => {
+    const day = 24 * 3600_000;
+    renderCard(
+      status([
+        site(1, 'reciente.es', [], { updatesCheckedAt: Date.now() - day }),
+        site(2, 'parada.es', [], { updatesCheckedAt: Date.now() - 9 * day }),
+        site(3, 'nunca.es', [], { updatesCheckedAt: null }),
+      ]),
+    );
+    expect(await screen.findByText('Nada pendiente que se sepa en 3 webs.')).toBeInTheDocument();
+    expect(screen.getByText('parada.es').closest('li')).toHaveTextContent('última búsqueda');
+    expect(screen.getByText('nunca.es').closest('li')).toHaveTextContent('no consta ninguna búsqueda');
+    expect(screen.queryByText('reciente.es')).not.toBeInTheDocument();
+  });
+
+  it('dice si la última revisión falló, salvo que solo fallara la base de vulnerabilidades', async () => {
+    const error = { at: Date.now() - 60_000, message: 'Plesk no responde' };
+    const { unmount } = renderCard(status([site(1, 'a.es', [])], { error }));
+    expect(await screen.findByText(/Plesk no responde. Se muestra la anterior/)).toBeInTheDocument();
+    unmount();
+    renderCard(status([site(1, 'a.es', [])], { error, updatesAt: error.at }));
+    expect(await screen.findByText('Todo al día en 1 web.')).toBeInTheDocument();
+    expect(screen.queryByText(/Plesk no responde/)).not.toBeInTheDocument();
+  });
+
+  it('con todas las webs ilegibles no dice que esté al día', async () => {
+    renderCard(status([site(1, 'a.es', undefined, { ok: false, error: 'x' })]));
+    expect(await screen.findByText(/No se pudo leer 1 web/)).toBeInTheDocument();
+    expect(screen.queryByText(/Todo al día/)).not.toBeInTheDocument();
   });
 
   it('con una revisión de antes de esta función, espera a la siguiente', async () => {
