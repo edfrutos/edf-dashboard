@@ -254,11 +254,14 @@ El panel puede avisarte aunque nadie lo tenga abierto. Usa los datos que ya cons
 | Servicio detenido | Dos comprobaciones seguidas (10 min). No cuenta los de `PLESK_SERVICES_EXPECTED_STOPPED` | crítico |
 | Disco o RAM altos | Uso ≥ `ALERT_DISK_PERCENT` (90 %) o ≥ `ALERT_RAM_PERCENT` (95 %); se da por resuelto 5 puntos por debajo | aviso (crítico desde el 98 %) |
 | SSL | Vencido, no confiable o que vence en ≤ `ALERT_SSL_DAYS` (14) días. Se comprueba cada 6 h; no cuenta los dominios de `PLESK_DOMAINS_EXPECTED_INACTIVE` | crítico o aviso |
+| Certificado de Plesk | El del propio panel de Plesk (puerto 8443), con el mismo margen de días. Usa `PLESK_PUBLIC_URL` o, si no está, `PLESK_URL`. Con `PLESK_INSECURE_SKIP_TLS=1` solo se mira cuándo vence | crítico o aviso |
+| Web caída o con error | La portada de un dominio activo no contesta, da un error 5xx o termina en el «error crítico» de WordPress, dos comprobaciones seguidas (cada 5 min). `ALERT_WEB_EXCLUDE` excluye webs y `ALERT_WEB_CHECK=0` lo desactiva | crítico |
 | Plesk no responde | Tres comprobaciones fallidas seguidas (15 min) | crítico |
 | WordPress vulnerable | Un plugin, tema o WordPress con un fallo conocido de gravedad crítica o alta. Se comprueba cada 12 h; necesita `WORDFENCE_API_KEY` (§9) | crítico o aviso |
 | WordPress con errores | WP Toolkit no puede leer una web (base de datos caída, error de PHP…). En la misma revisión de cada 12 h | aviso |
 | Actualizaciones de WordPress | Versiones nuevas de WordPress, plugins y temas que se pueden instalar, en un mensaje aparte. Cada una se cuenta una vez, sin recordatorios; `ALERT_WP_UPDATES=0` lo desactiva | informativo |
 
+- **Webs:** se vigilan todos los dominios activos de Plesk y los WordPress instalados en una carpeta. Un 401, 403 o 404 no es una caída, y un certificado inválido tiene su propio aviso. Los dominios que no resuelven en el DNS no se avisan. La petición sale del equipo donde está el panel: si es el propio servidor, un corte de red externo no se detecta desde ahí.
 - Cada comprobación manda **un solo mensaje** con lo nuevo y lo resuelto. Lo que siga pendiente se recuerda cada `ALERT_REMIND_HOURS` (24; `0` = nunca).
 - Al cerrarse un aviso, el mensaje dice por qué: **✅ Resuelto** si el problema se arregló («nginx vuelve a funcionar») y **🔕 Sin vigilar** si lo has excluido en el `.env` o ya no está en Plesk. Si falta el dato (Plesk no lo devuelve o no se pudo comprobar el certificado), el aviso sigue abierto.
 - **Historial:** Configuración muestra los últimos 50 mensajes (también los que fallaron), guardados en `data/alerts-history.json`. Además, cada envío queda en el registro del sistema: `journalctl -u edf-dashboard | grep alerts`.

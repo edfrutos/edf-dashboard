@@ -189,6 +189,9 @@ export interface AlertsStatus {
   /** false si falta la XML API: solo se vigilan los certificados */
   serverChecks: boolean;
   lastSslCheckAt: number | null;
+  /** Si se comprueba cada 5 min que las webs responden. Falta en respuestas guardadas por versiones anteriores */
+  webChecks?: boolean;
+  lastWebCheck?: { at: number; checked: number } | null;
   /** Últimos 50 mensajes, del más reciente al más antiguo. Falta en respuestas guardadas por versiones anteriores */
   history?: SentAlert[];
   active: ActiveAlert[];
