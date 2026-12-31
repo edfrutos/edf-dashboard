@@ -6,7 +6,7 @@ Panel de administración para servidores **Plesk**: dominios, certificados SSL, 
 
 - **Dominios y SSL:** filtros, búsqueda, exportación a CSV y enlaces directos a Plesk.
 - **Servidor:** estado de los servicios, histórico de CPU, RAM y disco (7 días), actividad reciente y registros.
-- **Avisos** por Telegram y correo cuando se detiene un servicio, se llena el disco, vence un certificado o Plesk no responde.
+- **Avisos** por Telegram y correo cuando se cae una web o da error, se detiene un servicio, se llena el disco, vence un certificado (también el de Plesk) o Plesk no responde.
 - **Vulnerabilidades de WordPress:** revisa cada 12 h los plugins, temas y versiones de WordPress de WP Toolkit con la base de Wordfence, y avisa de los fallos críticos y altos.
 - **Plugins y temas de WordPress:** busca en qué webs está un plugin o tema (Divi incluido) y lo actualiza en todas con su ZIP, desde el panel o con `scripts/wp-plugin-update.sh` ([guía](docs/actualizar-plugins.md)).
 - **Varios servidores Plesk**, que se añaden desde Configuración.

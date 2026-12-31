@@ -25,6 +25,9 @@ export const CONFIRMATIONS = {
   disk: 1,
   ram: 1,
   ssl: 1,
+  panelssl: 1,
+  // Un reinicio del servidor web o una actualización (WordPress responde 503) no es una caída
+  web: 2,
   wp: 1,
   // Una revisión cada 12 h: esperar a otra retrasaría medio día el aviso de una web rota
   wpsite: 1,
@@ -47,6 +50,12 @@ export function getAlertSettings(env = process.env) {
     sslDays: numberEnv(env.ALERT_SSL_DAYS, 14, { min: 0, max: 365 }),
     // 0 = no recordar nunca (solo el aviso inicial y el de resuelto)
     remindHours: numberEnv(env.ALERT_REMIND_HOURS, 24, { min: 0, max: 24 * 30 }),
+    // Comprobar cada 5 min que las webs responden (0 = no), y cuáles no (con sus subdominios)
+    webChecks: !['0', 'false', 'no'].includes(String(env.ALERT_WEB_CHECK ?? '').trim().toLowerCase()),
+    webExclude: String(env.ALERT_WEB_EXCLUDE ?? '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase().replace(/^\*?\./, ''))
+      .filter(Boolean),
     // Un mensaje con las actualizaciones de WordPress que van apareciendo (0 = solo en el panel)
     wpUpdates: !['0', 'false', 'no'].includes(String(env.ALERT_WP_UPDATES ?? '').trim().toLowerCase()),
     panelUrl: (env.ALERT_PANEL_URL || '').trim().replace(/\/$/, '') || null,
@@ -153,8 +162,9 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
  * Se ignoran los dominios inactivos a propósito (PLESK_DOMAINS_EXPECTED_INACTIVE) y las
  * comprobaciones que no pudieron completarse ('unknown': un fallo de red no es un certificado roto,
  * ni tampoco uno arreglado: un aviso activo de ese dominio se queda como estaba, en `keep`).
+ * @param {string} [kind] tipo de aviso: 'ssl' (dominios) o 'panelssl' (el del propio Plesk)
  */
-export function evaluateSsl(domains, settings, now = Date.now()) {
+export function evaluateSsl(domains, settings, now = Date.now(), kind = 'ssl') {
   const conditions = [];
   const closings = {};
   const keep = [];
@@ -163,32 +173,50 @@ export function evaluateSsl(domains, settings, now = Date.now()) {
     const name = typeof d?.name === 'string' ? d.name.trim().toLowerCase() : '';
     if (!name || seen.has(name)) continue;
     seen.add(name);
-    const key = `ssl:${name}`;
+    const key = `${kind}:${name}`;
+    const label = d.label ?? name;
     if (d.expectedInactive) {
-      closings[key] = unwatched(`SSL de ${name}: ya no se vigila`, 'dominio marcado como inactivo a propósito');
+      closings[key] = unwatched(`SSL de ${label}: ya no se vigila`, 'dominio marcado como inactivo a propósito');
       continue;
     }
     const days = daysUntil(d.sslExpiry, now);
     if (d.sslStatus === 'expired' || (days !== null && days < 0 && d.sslStatus !== 'none')) {
-      conditions.push({ key: `ssl:${name}`, severity: 'critical', title: `SSL vencido: ${name}`, detail: d.sslExpiry ? `venció el ${d.sslExpiry}` : 'certificado vencido' });
+      conditions.push({ key, severity: 'critical', title: `SSL vencido: ${label}`, detail: d.sslExpiry ? `venció el ${d.sslExpiry}` : 'certificado vencido' });
     } else if (d.sslStatus === 'untrusted') {
-      conditions.push({ key: `ssl:${name}`, severity: 'critical', title: `SSL no confiable: ${name}`, detail: d.sslError || 'el certificado no valida' });
+      conditions.push({ key, severity: 'critical', title: `SSL no confiable: ${label}`, detail: d.sslError || 'el certificado no valida' });
     } else if ((d.sslStatus === 'expiring' || d.sslStatus === 'valid') && days !== null && days <= settings.sslDays) {
       conditions.push({
-        key: `ssl:${name}`,
+        key,
         severity: 'warning',
-        title: `SSL a punto de vencer: ${name}`,
+        title: `SSL a punto de vencer: ${label}`,
         detail: days === 0 ? 'vence hoy' : `vence en ${plural(days, 'día', 'días')} (${d.sslExpiry})`,
       });
     } else if (d.sslStatus === 'none') {
-      closings[key] = unwatched(`SSL de ${name}: ya no se vigila`, 'el dominio no tiene certificado');
+      closings[key] = unwatched(`SSL de ${label}: ya no se vigila`, 'el dominio no tiene certificado');
     } else if ((d.sslStatus === 'expiring' || d.sslStatus === 'valid') && days !== null) {
-      closings[key] = recovered(`SSL en regla: ${name}`, `vence el ${d.sslExpiry}`);
+      closings[key] = recovered(`SSL en regla: ${label}`, `vence el ${d.sslExpiry}`);
     } else {
       keep.push(key);
     }
   }
-  return { scope: ['ssl'], conditions, closings, keep };
+  return { scope: [kind], conditions, closings, keep };
+}
+
+/**
+ * Webs caídas o con error (webCheck.js). Una web que no se pudo comprobar ('unknown') deja su aviso como estaba.
+ * @param {Array<{ name, state, detail }>} results
+ */
+export function evaluateWebs(results) {
+  const conditions = [];
+  const closings = {};
+  const keep = [];
+  for (const { name, state, detail } of results) {
+    const key = `web:${name}`;
+    if (state === 'up') closings[key] = recovered(`${name} vuelve a responder`);
+    else if (state === 'unknown') keep.push(key);
+    else conditions.push({ key, severity: 'critical', title: `${state === 'down' ? 'Web caída' : 'Web con error'}: ${name}`, detail });
+  }
+  return { scope: ['web'], conditions, closings, keep };
 }
 
 const RATING_NAMES = { Critical: 'crítica', High: 'alta' };
@@ -358,7 +386,7 @@ export class AlertTracker {
       this.active.delete(key);
       // Lo que nunca se llegó a avisar (no confirmado) desaparece sin ruido
       // Sin cierre conocido, el servicio o el dominio ya no está en la lista: no consta que se arreglara
-      const closing = closings[key] ?? unwatched(entry.title, 'ya no aparece en Plesk');
+      const closing = closings[key] ?? unwatched(entry.title, kindOf(key) === 'web' ? 'inactiva, excluida o ya no aparece en Plesk' : 'ya no aparece en Plesk');
       if (entry.notifiedAt) events.push({ type: 'resolve', ...pick(entry), ...closing });
     }
 

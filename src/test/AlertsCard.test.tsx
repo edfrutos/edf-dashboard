@@ -56,12 +56,15 @@ describe('AlertsCard', () => {
   it('activos: muestra canales, qué vigila, avisos pendientes y los mensajes enviados', async () => {
     mockFetch({
       ...base,
+      webChecks: true,
+      lastWebCheck: { at: Date.now(), checked: 12 },
       active: [{ key: 'service:web', severity: 'critical', title: 'Servicio detenido: Web', detail: 'detenido', since: Date.now(), notified: false }],
       history: [{ at: Date.now(), kind: 'alert', lines: ['🔴 Servicio detenido: nginx — detenido'], results: [{ channel: 'email', ok: false, error: 'Connection refused' }], attempts: 3 }],
     });
     renderCard();
     expect(await screen.findByText('yo@example.com')).toBeInTheDocument();
     expect(screen.getByText(/disco ≥ 90 %, RAM ≥ 95 %/)).toBeInTheDocument();
+    expect(screen.getByText(/Cada 5 min comprueba que las webs responden.*12 webs/)).toBeInTheDocument();
     expect(screen.getByText(/cada 24 h/)).toBeInTheDocument();
     expect(screen.getByText('Servicio detenido: Web')).toBeInTheDocument();
     expect(screen.getByText(/pendiente de confirmar o de enviar/)).toBeInTheDocument();

@@ -111,7 +111,7 @@ export function AlertsCard() {
           <div className="space-y-2 text-muted-foreground">
             <p>
               Desactivados. El servidor puede avisarte aunque nadie tenga el panel abierto: servicios detenidos, disco o RAM
-              altos, certificados SSL a punto de vencer y Plesk sin responder.
+              altos, webs caídas o con error, certificados SSL a punto de vencer y Plesk sin responder.
             </p>
             <p>
               Para activarlos, añade al <code className="text-foreground">.env</code> del servidor{' '}
@@ -137,10 +137,19 @@ export function AlertsCard() {
               {data.serverChecks
                 ? `Avisa de servicios detenidos, disco ≥ ${data.settings.diskPercent} %, RAM ≥ ${data.settings.ramPercent} %, Plesk sin responder 15 min y `
                 : 'Sin PLESK_USER/PLESK_PASSWORD no hay datos del servidor: solo avisa de '}
-              certificados SSL vencidos, no confiables o que vencen en ≤ {data.settings.sslDays} días. También cuando se
+              certificados SSL (los de las webs y el de Plesk) vencidos, no confiables o que vencen en ≤ {data.settings.sslDays} días. También cuando se
               resuelven
               {data.settings.remindHours > 0 ? `, y lo que siga pendiente se recuerda cada ${data.settings.remindHours} h.` : '.'}
             </p>
+
+            {data.webChecks && (
+              <p className="text-muted-foreground">
+                Cada 5 min comprueba que las webs responden y avisa si una falla dos veces seguidas.
+                {data.lastWebCheck
+                  ? ` Última comprobación: ${formatDateTime(data.lastWebCheck.at)}, ${data.lastWebCheck.checked} webs.`
+                  : ' Todavía no se han comprobado.'}
+              </p>
+            )}
 
             <div>
               <h3 className="mb-2 font-medium text-foreground">Avisos activos</h3>

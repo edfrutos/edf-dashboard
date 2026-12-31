@@ -1,4 +1,6 @@
+import net from 'net';
 import tls from 'tls';
+import { browserUrl } from './servers.js';
 
 const SSL_CHECK_TIMEOUT = 8000;
 
@@ -9,6 +11,7 @@ const unknown = (error) => ({ status: 'unknown', expiry: '', error });
  * Obtiene la información del certificado SSL conectando por HTTPS al dominio.
  * La API REST de Plesk no expone datos de certificados, así que usamos la conexión TLS real.
  * @param {string} hostname - Nombre del dominio (ej: ejemplo.com)
+ * @param {number} [port] - 443, o el del panel de Plesk
  * Se conecta con rejectUnauthorized: false para poder leer también certificados
  * inválidos, pero comprueba socket.authorized: un certificado que no valida
  * (autofirmado, CA desconocida, nombre que no coincide…) se marca 'untrusted'.
@@ -19,7 +22,7 @@ const unknown = (error) => ({ status: 'unknown', expiry: '', error });
  * @returns {{ status: 'valid'|'expiring'|'expired'|'untrusted'|'unknown'|'none', expiry: string, error?: string }}
  */
 
-export function getCertificateInfo(hostname) {
+export function getCertificateInfo(hostname, port = 443) {
   return new Promise((resolve) => {
     if (!hostname || typeof hostname !== 'string') {
       resolve({ status: 'none', expiry: '' });
@@ -32,10 +35,11 @@ export function getCertificateInfo(hostname) {
     }
 
     const socket = tls.connect(
-      443,
+      port,
       host,
       {
-        servername: host,
+        // El SNI no admite direcciones IP
+        servername: net.isIP(host) ? '' : host,
         rejectUnauthorized: false,
         timeout: SSL_CHECK_TIMEOUT,
       },
@@ -116,4 +120,27 @@ export async function getCertificatesForDomains(hostnames, concurrency = 5) {
   await Promise.all(workers);
 
   return results;
+}
+
+/**
+ * Certificado con el que Plesk protege su propio panel (puerto 8443), con la forma de un dominio para
+ * evaluateSsl(). No usa la API de Plesk: si está vencido, la API es justo lo que deja de funcionar.
+ * @returns {Promise<{ name, label, sslStatus, sslExpiry, sslError? } | null>} null sin dirección de Plesk
+ */
+export async function getPanelCertificate(server, getInfo = getCertificateInfo) {
+  const publicUrl = browserUrl(server);
+  let u;
+  try {
+    u = new URL(publicUrl ?? server.url);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'https:') return null;
+  const port = Number(u.port) || 443;
+  const info = await getInfo(u.hostname.replace(/^\[|\]$/g, ''), port);
+  // Autofirmado a propósito, o consultado como localhost: solo interesa cuándo vence
+  const trustMatters = publicUrl !== null && !server.insecureTls;
+  const status = info.status === 'untrusted' && !trustMatters ? 'valid' : info.status;
+  const name = `${u.hostname}:${port}`;
+  return { name, label: `panel de Plesk (${name})`, sslStatus: status, sslExpiry: info.expiry, ...(info.error ? { sslError: info.error } : {}) };
 }

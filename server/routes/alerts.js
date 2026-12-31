@@ -8,7 +8,8 @@ import { DEFAULT_ALERTS_STATE_FILE, getAlertSettings } from '../services/alerts.
 import { getChannels } from '../services/notifiers.js';
 import { fetchDashboardDomains } from './domains.js';
 import { metricsSampler, wordpressScanner, xmlApiConfigured } from './server.js';
-import { hasXmlApi, requireOwnHeader, serverRegistry } from '../services/servers.js';
+import { hasXmlApi, primaryServer, requireOwnHeader, serverRegistry } from '../services/servers.js';
+import { getPanelCertificate } from '../services/sslCertificate.js';
 
 export const alertsRouter = Router();
 
@@ -26,6 +27,7 @@ export async function startServerAlerts(server, sampler, stateFile = null, wordp
   const extra = new AlertMonitor({
     channels: monitor.channels,
     fetchDomains: () => fetchDashboardDomains(serverRegistry.get(id) ?? server),
+    fetchPanelCert: () => getPanelCertificate(serverRegistry.get(id) ?? server),
     settings: monitor.settings,
     stateFile,
     history: monitor.history,
@@ -67,7 +69,9 @@ export async function startAlerts({
   monitor.stop();
   monitor = new AlertMonitor({
     channels: getChannels(env),
-    fetchDomains: fetchDashboardDomains,
+    // Sin argumentos: el servidor principal
+    fetchDomains: () => fetchDashboardDomains(),
+    fetchPanelCert: () => getPanelCertificate(primaryServer()),
     settings: getAlertSettings(env),
     stateFile,
     historyFile,
