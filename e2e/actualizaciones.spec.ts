@@ -40,7 +40,7 @@ test.describe('Actualizaciones de WordPress (panel principal)', () => {
     await page.route('**/api/server/wordpress', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(scanned) }));
     await page.goto('/');
     const card = page.locator('[data-widget="updates"]');
-    await expect(card.getByText('5 actualizaciones en 2 webs (4 en plugins o temas activos), y 1 que exige un PHP o un WordPress más recientes.')).toBeVisible();
+    await expect(card.getByText('5 actualizaciones en 2 webs (4 en lo que está activo), y 1 que exige un PHP o un WordPress más recientes.')).toBeVisible();
     await expect(card.getByRole('region')).toHaveCount(2);
     await expect(card.getByRole('region').first()).toHaveAttribute('aria-label', 'edefrutos2023.xyz');
     await expect(card.getByRole('button', { name: 'Ver 1 más' })).toBeVisible();

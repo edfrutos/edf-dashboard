@@ -42,7 +42,8 @@ afterEach(() => {
 
 describe('getAlertSettings', () => {
   it('usa los valores por defecto y descarta los fuera de rango', () => {
-    expect(getAlertSettings({})).toEqual({ diskPercent: 90, ramPercent: 95, sslDays: 14, remindHours: 24, panelUrl: null });
+    expect(getAlertSettings({})).toEqual({ diskPercent: 90, ramPercent: 95, sslDays: 14, remindHours: 24, wpUpdates: true, panelUrl: null });
+    expect(getAlertSettings({ ALERT_WP_UPDATES: '0' }).wpUpdates).toBe(false);
     expect(getAlertSettings({ ALERT_DISK_PERCENT: '80', ALERT_RAM_PERCENT: '150', ALERT_REMIND_HOURS: '0', ALERT_PANEL_URL: 'https://panel.example.com/' }))
       .toMatchObject({ diskPercent: 80, ramPercent: 95, remindHours: 0, panelUrl: 'https://panel.example.com' });
   });

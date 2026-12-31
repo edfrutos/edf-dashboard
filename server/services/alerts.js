@@ -26,6 +26,8 @@ export const CONFIRMATIONS = {
   ram: 1,
   ssl: 1,
   wp: 1,
+  // Una revisión cada 12 h: esperar a otra retrasaría medio día el aviso de una web rota
+  wpsite: 1,
 };
 
 /** Puntos por debajo del umbral a los que tiene que bajar el uso para darse por resuelto (evita avisos en bucle) */
@@ -45,6 +47,8 @@ export function getAlertSettings(env = process.env) {
     sslDays: numberEnv(env.ALERT_SSL_DAYS, 14, { min: 0, max: 365 }),
     // 0 = no recordar nunca (solo el aviso inicial y el de resuelto)
     remindHours: numberEnv(env.ALERT_REMIND_HOURS, 24, { min: 0, max: 24 * 30 }),
+    // Un mensaje con las actualizaciones de WordPress que van apareciendo (0 = solo en el panel)
+    wpUpdates: !['0', 'false', 'no'].includes(String(env.ALERT_WP_UPDATES ?? '').trim().toLowerCase()),
     panelUrl: (env.ALERT_PANEL_URL || '').trim().replace(/\/$/, '') || null,
   };
 }
@@ -249,6 +253,61 @@ export function evaluateWordPress(result, active = []) {
 }
 
 /**
+ * Condiciones de las webs que WP Toolkit no puede leer (base de datos caída, error de PHP, ficheros que
+ * faltan): además de estar probablemente rotas, sus fallos y actualizaciones dejan de conocerse.
+ */
+export function evaluateWordPressSites(result, active = []) {
+  const conditions = [];
+  const closings = {};
+  const hosts = new Map();
+  for (const site of Array.isArray(result?.sites) ? result.sites : []) {
+    if (!Number.isFinite(site?.id)) continue;
+    const key = `wpsite:${site.id}`;
+    hosts.set(key, site.host);
+    if (site.ok) closings[key] = recovered(`${site.host} se vuelve a poder revisar`);
+    else conditions.push({ key, severity: 'warning', title: `WordPress con errores: ${site.host}`, detail: `no se pudo revisar · ${site.error || 'error desconocido'}` });
+  }
+  for (const a of active) {
+    if (!a.key.startsWith('wpsite:') || hosts.has(a.key)) continue;
+    closings[a.key] = unwatched(a.title, 'la instalación ya no aparece en WP Toolkit');
+  }
+  return { scope: ['wpsite'], conditions, closings, keep: [] };
+}
+
+/** Varias evaluaciones en una, para que salgan en un solo mensaje */
+export const mergeEvaluations = (list) => ({
+  scope: list.flatMap((e) => e.scope),
+  conditions: list.flatMap((e) => e.conditions),
+  closings: Object.assign({}, ...list.map((e) => e.closings)),
+  keep: list.flatMap((e) => e.keep ?? []),
+});
+
+/** Lo que se recuerda de una actualización avisada que ya no aparece: si vuelve antes, no se repite */
+const TOLD_UPDATE_MS = 90 * DAY_MS;
+/** Telegram corta los mensajes largos: el detalle completo está en el panel */
+const UPDATES_PER_SITE = 8;
+const UPDATES_SITES = 15;
+
+/** Clave de una actualización: con su versión, para volver a avisar cuando salga otra */
+const updateKey = (site, u) => `${site.id}:${u.type}:${u.slug}:${u.updateVersion ?? ''}`;
+
+/**
+ * Mensaje con las actualizaciones que se pueden instalar, una línea por web.
+ * @param {Array<{ host: string, updates: Array }>} sites
+ */
+export function formatUpdates(sites) {
+  const total = sites.reduce((n, s) => n + s.updates.length, 0);
+  const lines = sites.slice(0, UPDATES_SITES).map(({ host, updates }) => {
+    const shown = updates.slice(0, UPDATES_PER_SITE).map((u) => `${u.name} ${u.version ?? '?'} → ${u.updateVersion ?? 'nueva'}`);
+    const more = updates.length - shown.length;
+    return `⬆️ ${host}: ${shown.join(', ')}${more > 0 ? ` y ${more} más` : ''}`;
+  });
+  const moreSites = sites.length - lines.length;
+  if (moreSites > 0) lines.push(`…y en ${plural(moreSites, 'web más', 'webs más')}`);
+  return { title: plural(total, 'actualización nueva de WordPress', 'actualizaciones nuevas de WordPress'), lines };
+}
+
+/**
  * Estado de las condiciones y decisión de qué avisar.
  * update() devuelve los eventos (trigger, remind, resolve); markSent() los da por enviados.
  * Un aviso inicial que no llega a ningún canal queda pendiente y se reintenta en la siguiente comprobación.
@@ -259,6 +318,8 @@ export class AlertTracker {
     this.now = now;
     this.remindMs = remindMs;
     this.active = new Map();
+    /** Actualizaciones de WordPress ya avisadas: clave → última vez que se vio pendiente */
+    this.toldUpdates = new Map();
     this.writing = Promise.resolve();
   }
 
@@ -317,6 +378,31 @@ export class AlertTracker {
     this.save();
   }
 
+  /** De cada web, las actualizaciones instalables que aún no se han avisado (solo las webs con alguna) */
+  newUpdates(sites) {
+    const now = this.now();
+    const fresh = [];
+    for (const site of sites) {
+      const updates = [];
+      for (const u of site.updates ?? []) {
+        if (!u.available) continue;
+        const key = updateKey(site, u);
+        if (this.toldUpdates.has(key)) this.toldUpdates.set(key, now);
+        else updates.push(u);
+      }
+      if (updates.length > 0) fresh.push({ id: site.id, host: site.host, updates });
+    }
+    for (const [key, seen] of this.toldUpdates) if (now - seen > TOLD_UPDATE_MS) this.toldUpdates.delete(key);
+    this.save();
+    return fresh;
+  }
+
+  /** Las da por avisadas (tras llegar al menos a un canal) */
+  markUpdatesSent(sites) {
+    for (const site of sites) for (const u of site.updates) this.toldUpdates.set(updateKey(site, u), this.now());
+    this.save();
+  }
+
   list() {
     return [...this.active.values()].map((e) => ({ ...pick(e), notified: !!e.notifiedAt }));
   }
@@ -338,6 +424,7 @@ export class AlertTracker {
           lastSentAt: Number.isFinite(e.lastSentAt) ? e.lastSentAt : null,
         });
       }
+      for (const [key, seen] of Object.entries(data?.toldUpdates ?? {})) if (Number.isFinite(seen)) this.toldUpdates.set(key, seen);
     } catch (err) {
       if (err.code !== 'ENOENT') console.error('[alerts] No se pudo leer el estado de los avisos:', err.message);
     }
@@ -346,7 +433,7 @@ export class AlertTracker {
   /** Escritura atómica y en serie, como el histórico de métricas */
   save() {
     if (!this.file) return this.writing;
-    const content = JSON.stringify({ version: 1, active: [...this.active.values()] });
+    const content = JSON.stringify({ version: 1, active: [...this.active.values()], toldUpdates: Object.fromEntries(this.toldUpdates) });
     this.writing = this.writing.then(async () => {
       try {
         await fs.mkdir(path.dirname(this.file), { recursive: true });

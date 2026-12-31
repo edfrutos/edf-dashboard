@@ -333,6 +333,7 @@ edf-dashboard/
 | 2026-12-20 | Varios servidores Plesk: se añaden en Configuración, con selector en el menú, e histórico y avisos de cada uno (`server/services/servers.js`) |
 | 2026-12-20 | Despliegue: hasta dos reintentos desde otra máquina si SSH no llega a conectar (`deploy-attempt.yml`) |
 | 2026-12-20 | `PLESK_PUBLIC_URL`: los enlaces a Plesk y el comando SSH ya no usan `localhost` cuando el panel está en el propio servidor |
+| 2026-12-31 | Actualizaciones de WordPress que no se comunicaban: aviso por Telegram y correo de cada una (una vez), también las del propio WordPress; aviso de las webs que no se pueden leer; el widget señala esas webs, las que llevan más de 2 días sin buscar actualizaciones y las revisiones fallidas; un fallo de Wordfence ya no las bloquea |
 | 2026-12-30 | Widget **Actualizaciones de WordPress** en el panel principal: plugins y temas con versión nueva en cada web, según la última comprobación de cada WordPress. La lista ya no fuerza esa comprobación (`--skip-update-check`), que borraba los avisos de actualización de los plugins de pago |
 | 2026-12-22 | Tarjeta **Plugins de WordPress**: lo mismo que el script desde el panel, con subida del ZIP, confirmación escribiendo el slug y aviso por Telegram y correo (`server/services/wpPlugins.js`) |
 | 2026-12-22 | La tarjeta busca y actualiza también **temas** (Divi): `wp theme install --force`, sin activarlos nunca |
@@ -359,4 +360,4 @@ edf-dashboard/
 
 ### Última actualización
 
-30 de diciembre de 2026 — Actualizaciones de WordPress en el panel principal. Antes: plugins de WordPress: buscar y actualizar con un ZIP desde el panel. Antes: vulnerabilidades de WordPress (WP Toolkit + Wordfence). Antes: varios servidores, avisos por Telegram y correo con historial, bloqueo por intentos, móvil, logo nuevo, reintentos del despliegue y `PLESK_PUBLIC_URL`.
+31 de diciembre de 2026 — Avisos de las actualizaciones de WordPress y de las webs que no se pueden leer. Antes: actualizaciones de WordPress en el panel principal. Antes: plugins de WordPress: buscar y actualizar con un ZIP desde el panel. Antes: vulnerabilidades de WordPress (WP Toolkit + Wordfence). Antes: varios servidores, avisos por Telegram y correo con historial, bloqueo por intentos, móvil, logo nuevo, reintentos del despliegue y `PLESK_PUBLIC_URL`.

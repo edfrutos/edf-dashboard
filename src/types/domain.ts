@@ -251,9 +251,9 @@ export interface WordPressVulnerableItem {
   vulns: WordPressVuln[];
 }
 
-/** Un plugin o tema con versión nueva, según la última comprobación de WordPress */
+/** WordPress, un plugin o un tema con versión nueva, según la última comprobación de esa web */
 export interface WordPressUpdate {
-  type: 'plugin' | 'theme';
+  type: 'core' | 'plugin' | 'theme';
   slug: string;
   name: string;
   version: string | null;
@@ -277,8 +277,10 @@ export interface WordPressSite {
   /** Programas revisados (WordPress, plugins y temas) */
   checked: number;
   items: WordPressVulnerableItem[];
-  /** Plugins y temas con versión nueva (falta en las comprobaciones anteriores a esta función) */
+  /** Lo que tiene versión nueva (falta en las comprobaciones anteriores a esta función) */
   updates?: WordPressUpdate[];
+  /** Cuándo buscó actualizaciones la propia web; null si no consta y sin definir si no se pudo leer */
+  updatesCheckedAt?: number | null;
 }
 
 export interface WordPressStatus {
@@ -286,6 +288,8 @@ export interface WordPressStatus {
   configured: boolean;
   scanning: boolean;
   lastScanAt: number | null;
+  /** Cuándo se leyeron las webs: posterior a lastScanAt si después falló solo la base de fallos */
+  updatesAt?: number | null;
   nextScanAt: number | null;
   /** Última comprobación fallida, si es posterior a la última correcta */
   error: { at: number; message: string } | null;
