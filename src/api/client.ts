@@ -2,7 +2,7 @@ import { reportApiNetworkError, reportApiResponse } from '@/lib/connection';
 import { PRIMARY_SERVER_ID } from '@/lib/selectedServer';
 import type { PleskServer, PleskServerInput } from '@/types/domain';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
+export const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
 /** Error que devuelve la API, con su código HTTP */
 export class ApiError extends Error {

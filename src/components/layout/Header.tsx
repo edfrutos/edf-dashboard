@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useState } from 'react';
+import { logout } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { MobileNav } from './MobileNav';
 import { NotificationsMenu } from './NotificationsMenu';
@@ -60,11 +61,6 @@ export function Header() {
     }
   };
 
-  const handleCerrarSesion = () => {
-    toast.success('Sesión cerrada');
-    navigate('/');
-  };
-
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border bg-background/95 px-4 backdrop-blur-sm sm:px-6">
       <MobileNav />
@@ -110,7 +106,7 @@ export function Header() {
             <DropdownMenuItem onClick={() => navigate('/perfil')}>Perfil</DropdownMenuItem>
             <DropdownMenuItem onClick={() => navigate('/configuracion')}>Configuración</DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="text-destructive" onClick={handleCerrarSesion}>
+            <DropdownMenuItem className="text-destructive" onClick={() => void logout()}>
               Cerrar sesión
             </DropdownMenuItem>
           </DropdownMenuContent>

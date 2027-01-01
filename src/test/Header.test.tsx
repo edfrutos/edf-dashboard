@@ -4,10 +4,12 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { logout } from '@/lib/session';
 import { Header } from '@/components/layout/Header';
 
 // La campana tiene sus propios tests
 vi.mock('@/components/layout/NotificationsMenu', () => ({ NotificationsMenu: () => null }));
+vi.mock('@/lib/session', () => ({ logout: vi.fn() }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 function Location() {
@@ -114,7 +116,6 @@ describe('Header', () => {
 
     await user.click(account());
     await user.click(await screen.findByRole('menuitem', { name: 'Cerrar sesión' }));
-    expect(toast.success).toHaveBeenCalledWith('Sesión cerrada');
-    expect(location()).toHaveTextContent(/^\/$/);
+    expect(logout).toHaveBeenCalledOnce();
   });
 });

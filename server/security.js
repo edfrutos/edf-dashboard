@@ -18,6 +18,7 @@ import { LoginThrottle, clientIp } from './loginThrottle.js';
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
 const PUBLIC_PATHS = new Set(['/api/health']);
+export const AUTH_CHALLENGE = 'Basic realm="EDF Dashboard", charset="UTF-8"';
 
 function sha256(value) {
   return crypto.createHash('sha256').update(String(value), 'utf8').digest();
@@ -34,6 +35,9 @@ function getCredentials() {
   if (!user || !password) return null;
   return { user, password };
 }
+
+/** ¿El panel pide contraseña? */
+export const authEnabled = () => getCredentials() !== null;
 
 function fail(logPrefix, message) {
   console.error(`${logPrefix} ${message}`);
@@ -120,7 +124,7 @@ export function basicAuth({ throttle = new LoginThrottle() } = {}) {
       }
     }
 
-    res.set('WWW-Authenticate', 'Basic realm="EDF Dashboard", charset="UTF-8"');
+    res.set('WWW-Authenticate', AUTH_CHALLENGE);
     res.status(401).json({ error: 'Autenticación requerida', message: 'Autenticación requerida' });
   };
 }

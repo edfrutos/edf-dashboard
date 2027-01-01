@@ -16,7 +16,6 @@ export default defineConfig({
   reporter: process.env.CI ? 'list' : 'html',
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
-    httpCredentials: { username: USER, password: PASSWORD },
     trace: 'on-first-retry',
   },
   webServer: {
@@ -42,5 +41,13 @@ export default defineConfig({
       TLS_KEY_FILE: '',
     },
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    {
+      name: 'chromium',
+      testIgnore: 'sesion.spec.ts',
+      use: { ...devices['Desktop Chrome'], httpCredentials: { username: USER, password: PASSWORD } },
+    },
+    // El cierre de sesión depende de la contraseña que recuerda el navegador, no de la de Playwright
+    { name: 'sesion', testMatch: 'sesion.spec.ts', use: { ...devices['Desktop Chrome'] } },
+  ],
 });

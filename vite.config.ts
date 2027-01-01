@@ -62,12 +62,14 @@ export default defineConfig({
         runtimeCaching: [
           {
             // Datos de la API: siempre de la red; solo si la red falla, la última respuesta guardada (máx. 24 h).
-            // /api/health y los logs no se guardan: no tiene sentido verlos antiguos.
+            // /api/health y los logs no se guardan: no tiene sentido verlos antiguos. /api/logout va sin
+            // service worker para que sea el navegador quien reciba el 401.
             urlPattern: ({ url, request, sameOrigin }) =>
               sameOrigin &&
               request.method === "GET" &&
               url.pathname.startsWith("/api/") &&
               url.pathname !== "/api/health" &&
+              url.pathname !== "/api/logout" &&
               !url.pathname.startsWith("/api/server/logs"),
             handler: "NetworkFirst",
             options: {
