@@ -64,6 +64,7 @@ Si falla, revisa `PLESK_URL`, `PLESK_API_KEY` y que la API key admita la IP desd
 - Las credenciales de Plesk nunca llegan al navegador: todo pasa por el proxy Express.
 - Por defecto el servidor solo escucha en `127.0.0.1`. Para exponerlo en la red son obligatorias las credenciales (`DASHBOARD_USER`/`DASHBOARD_PASSWORD`) y TLS (`TLS_CERT_FILE`/`TLS_KEY_FILE`); sin ellas no arranca.
 - Tras 10 contraseñas distintas incorrectas en 15 minutos, la IP queda bloqueada otros 15.
+- **Cerrar sesión** (menú de usuario) hace que el navegador olvide la contraseña y borra los datos guardados para verlos sin conexión. El navegador vuelve a pedir la contraseña en ese momento: pulsa **Cancelar** para salir.
 - Las credenciales de los servidores añadidos desde la web se guardan sin cifrar en `data/servers.json` (permisos `600`). Trata ese fichero como el `.env`.
 
 ## Despliegue

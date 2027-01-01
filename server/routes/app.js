@@ -8,6 +8,7 @@ import { serverRouter } from './server.js';
 import { alertsRouter } from './alerts.js';
 import { serversRouter } from './servers.js';
 import { getAdminUser, getClients, getDomains } from '../services/plesk.js';
+import { logout } from '../logout.js';
 import { browserUrl, resolveServer } from '../services/servers.js';
 
 export const appRouter = Router();
@@ -17,6 +18,8 @@ appRouter.use('/servers', serversRouter);
 appRouter.use('/domains', resolveServer, domainsRouter);
 appRouter.use('/server', resolveServer, serverRouter);
 appRouter.use('/alerts', alertsRouter);
+
+appRouter.get('/logout', logout);
 
 appRouter.get('/health', (_, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });

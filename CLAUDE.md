@@ -92,6 +92,6 @@ CORS_ORIGIN=http://localhost:4080 # Solo server/index.js
 
 - **Componentes UI**: usar exclusivamente los de `src/components/ui/` (shadcn/ui). No crear primitivos nuevos si ya existen.
 - **Datos**: toda llamada a la API pasa por los hooks de `api/queries.ts`. No llamar `api/client.ts` directamente desde páginas.
-- **Seguridad**: las credenciales de Plesk nunca llegan al frontend; toda comunicación con Plesk pasa por el proxy del backend. El acceso al proxy se controla en `server/security.js` (Basic auth + dirección de escucha); no montar rutas antes de `basicAuth()`. `server/loginThrottle.js` bloquea 15 min la IP que prueba 10 contraseñas distintas.
+- **Seguridad**: las credenciales de Plesk nunca llegan al frontend; toda comunicación con Plesk pasa por el proxy del backend. El acceso al proxy se controla en `server/security.js` (Basic auth + dirección de escucha); no montar rutas antes de `basicAuth()`. `server/loginThrottle.js` bloquea 15 min la IP que prueba 10 contraseñas distintas. `server/logout.js` (`GET /api/logout`) cierra la sesión Basic: responde 401 una vez a la contraseña buena para que el navegador la olvide; el service worker no debe interceptarlo.
 - **Modo oscuro**: la aplicación es puramente dark-mode; no añadir lógica de tema claro.
 - **Estado del proyecto**: consultar `NOTEBOOK.md` para funcionalidades implementadas y TODOs activos.
